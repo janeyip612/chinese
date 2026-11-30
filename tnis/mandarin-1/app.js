@@ -166,8 +166,11 @@ function viewMap() {
       <a class="btn primary" href="#review">Start</a></div>
     </section>`;
   html += `<p class="map-intro">Each station is something you have learned. Open one to review its words and sentence patterns. ${REVIEW ? reviewIntro() : A.p ? `You have practised <b>${A.p}</b> of ${A.n} items · <b>${A.once}</b> right once · <b>${A.k}</b> learned.` : `Start with the Daily review or open any station.`}</p>${syncBanner()}${lockLine()}`;
-  mapLines().forEach((z) => {
-    const sts = z.sts;
+  // newest first (Jane, 2026-11-30): units by their latest week, stations by week, most recent at the top
+  const wk = (s) => (s.locked ? Infinity : s.week || 0);
+  const newestFirst = (arr) => arr.map((s, i) => [s, i]).sort((a, b) => wk(b[0]) - wk(a[0]) || b[1] - a[1]).map((x) => x[0]);
+  mapLines().map((z, i) => ({ z, i, top: Math.max(-1, ...z.sts.map(wk)) })).sort((a, b) => b.top - a.top || b.i - a.i).forEach(({ z }) => {
+    const sts = newestFirst(z.sts);
     html += `<section class="line" style="--c: var(${z.color})"><h3 class="line-name"><span class="line-badge">${esc(z.name)}</span><span class="en zh">${esc(z.zh)}</span></h3><ol class="stops">`;
     sts.forEach((s) => {
       if (s.locked) {
