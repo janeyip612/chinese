@@ -51,7 +51,7 @@ const onceId = (id) => !REVIEW && item(id).b === 1; // right once, needs another
 function stationStats(st) {
   const ids = itemIds(st); const k = ids.filter(knownId).length; const p = ids.filter(seenId).length;
   const part = (pre) => { const x = ids.filter((id) => pre.some((q) => id.startsWith(q))); return { k: x.filter(knownId).length, p: x.filter(seenId).length, n: x.length }; };
-  return { k, p, once: ids.filter(onceId).length, n: ids.length, mastered: ids.length > 0 && k / ids.length >= 0.8, started: p > 0, w: part(["w:"]), g: part(["f:", "e:"]), o: part(["o:"]) };
+  return { k, p, once: ids.filter(onceId).length, n: ids.length, todo: todoToday(ids), mastered: ids.length > 0 && k / ids.length >= 0.8, started: p > 0, w: part(["w:"]), g: part(["f:", "e:"]), o: part(["o:"]) };
 }
 function allStats() {
   const ids = [...new Set(OPEN.flatMap(itemIds))];
@@ -60,7 +60,13 @@ function allStats() {
 }
 // three-layer bar: solid = learned, middle = right once, light = practised
 const pc = (x, n) => (n ? Math.max(0, x) / n * 100 : 0);
-const meter2 = (k, p, n, o = 0) => `<span class="meter" role="img" aria-label="${p} practised, ${o} right once, ${k} learned, of ${n} items"><i style="width:${pc(k, n)}%"></i><i class="st" style="width:${pc(o, n)}%"></i><i class="pr" style="width:${pc(p - k - o, n)}%"></i></span>`;
+const meter2 = (k, p, n, o = 0) => `<span class="meter" role="img" aria-label="Practiced ${p}, Learned ${k}, Total ${n}"><i style="width:${pc(k, n)}%"></i><i class="st" style="width:${pc(o, n)}%"></i><i class="pr" style="width:${pc(p - k - o, n)}%"></i></span>`;
+// One format on every page: Practiced = answered at least once · Learned = counts as learned · Total = all items
+const tallyTxt = (p, k, n) => `Practiced ${p} · Learned ${k} · Total ${n}`;
+const tally = (p, k, n) => `<span class="tally">Practiced <b>${p}</b> · Learned <b>${k}</b> · Total <b>${n}</b></span>`;
+// Done for today: every item not yet learned has already been tried today (it can only count as learned on another day)
+const todoToday = (ids) => ids.filter((id) => !knownId(id) && item(id).last !== today()).length;
+const doneLine = (ss) => ss.n && ss.todo === 0 && ss.k < ss.n ? `<p class="lock">✓ <b>Done for today.</b> You have practiced every item. The ${ss.n - ss.k} not learned yet count as learned when you get them right on the first try on another day.</p>` : "";
 // right once today: these lock in as learned if they are right again on another day
 const lockTomorrow = () => Object.values(store.items).filter((it) => it.b === 1 && it.last === today()).length;
 const lockLine = () => { if (REVIEW) return ""; const x = lockTomorrow(); return x ? `<p class="lock">🔒 <b>${x}</b> right today. Get them right again tomorrow and they lock in as <b>learned</b>.</p>` : ""; };
@@ -137,6 +143,13 @@ document.addEventListener("click", (ev) => {
 const main = $("#main");
 function setTab(name) { document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-current", t.dataset.tab === name ? "page" : "false")); }
 
+// ───────── one order on every page ─────────
+// Same order as the map (Jane, 2026-11-30 / 2026-12-02): newest unit first, newest station first.
+const wkOf = (s) => (s.locked ? Infinity : s.week || 0);
+const newestFirst = (arr) => arr.map((s, i) => [s, i]).sort((a, b) => (wkOf(b[0]) - wkOf(a[0])) || b[1] - a[1]).map((x) => x[0]);
+const newestUnits = (arr, get) => arr.map((u, i) => ({ u, i, top: Math.max(-1, ...get(u).map(wkOf)) })).sort((a, b) => (b.top - a.top) || b.i - a.i).map((x) => x.u);
+const orderedStations = () => newestUnits(mapLines(), (z) => z.sts).flatMap((z) => newestFirst(z.sts)).filter((s) => !s.locked);
+
 // ───────── map lines ─────────
 // Review mode: one line per exam unit (Semester Exam Planner), stations in week order.
 // Stations outside the exam keep their own line (locked ones join the last unit).
@@ -165,11 +178,9 @@ function viewMap() {
       <div class="today-side"><div class="stat"><b>${store.streak}</b><span>day<br>streak</span></div>
       <a class="btn primary" href="#review">Start</a></div>
     </section>`;
-  html += `<p class="map-intro">Each station is something you have learned. Open one to review its words and sentence patterns. ${REVIEW ? reviewIntro() : A.p ? `You have practised <b>${A.p}</b> of ${A.n} items · <b>${A.once}</b> right once · <b>${A.k}</b> learned.` : `Start with the Daily review or open any station.`}</p>${syncBanner()}${lockLine()}`;
+  html += `<p class="map-intro">Each station is something you have learned. Open one to review its words and sentence patterns. ${REVIEW ? reviewIntro() : A.p ? `${tally(A.p, A.k, A.n)}` : `Start with the Daily review or open any station.`}</p>${syncBanner()}${lockLine()}`;
   // newest first (Jane, 2026-11-30): units by their latest week, stations by week, most recent at the top
-  const wk = (s) => (s.locked ? Infinity : s.week || 0);
-  const newestFirst = (arr) => arr.map((s, i) => [s, i]).sort((a, b) => wk(b[0]) - wk(a[0]) || b[1] - a[1]).map((x) => x[0]);
-  mapLines().map((z, i) => ({ z, i, top: Math.max(-1, ...z.sts.map(wk)) })).sort((a, b) => b.top - a.top || b.i - a.i).forEach(({ z }) => {
+  newestUnits(mapLines(), (z) => z.sts).forEach((z) => {
     const sts = newestFirst(z.sts);
     html += `<section class="line" style="--c: var(${z.color})"><h3 class="line-name"><span class="line-badge">${esc(z.name)}</span><span class="en zh">${esc(z.zh)}</span></h3><ol class="stops">`;
     sts.forEach((s) => {
@@ -183,7 +194,7 @@ function viewMap() {
       html += `<li class="stop ${state}"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body">
         <span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)} · ${esc(s.when)}</span>
         ${meter2(ss.k, ss.p, ss.n, ss.once)}
-        <span class="pill ${state}">${label} · ${ss.p}/${ss.n} practised${ss.once ? ` · ${ss.once} right once` : ""}${ss.k ? ` · ${ss.k} learned` : ""}</span></div></a></li>`;
+        <span class="pill ${state}">${label} · ${tallyTxt(ss.p, ss.k, ss.n)}</span></div></a></li>`;
     });
     html += `</ol></section>`;
   });
@@ -207,7 +218,7 @@ function viewStation(id) {
   const ss = stationStats(s);
   let html = `<a class="back" href="#map">← Map</a>
   <header class="st-head" style="--c: var(${z.color})"><span class="line-badge">${esc(z.name)}</span>
-    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)} · ${ss.p}/${ss.n} practised${ss.once ? ` · ${ss.once} right once` : ""} · ${ss.k} learned</p></header>
+    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p><p class="st-tally">${tally(ss.p, ss.k, ss.n)}</p></header>${doneLine(ss)}
   <section class="block"><h3>Words</h3>
     <p class="hint">Tap a word to see the pinyin and meaning${zhVoice ? " and hear it" : ""}.</p>
     <div class="words">${stWords(s).map(wordCard).join("")}</div>
@@ -217,7 +228,7 @@ function viewStation(id) {
   if (s.youzai) html += `<section class="block"><h3>有 or 在? <span class="en-h">Same picture, two sentences</span></h3>${youzaiHTML()}</section>`;
   if (s.errors) html += `<section class="block"><h3>Which one is right?</h3>${s.errors.map((e, i) => errorHTML(e, i)).join("")}</section>`;
   if (s.tip) html += `<section class="block tipbox"><h3>Tip</h3><p>${esc(s.tip)}</p></section>`;
-  html += `<div class="practice"><a class="btn primary" href="#p-${s.id}">Practise this station</a></div>`;
+  html += `<div class="practice"><a class="btn primary" href="#p-${s.id}">Practice this station</a></div>`;
   main.innerHTML = html;
   main.querySelectorAll(".frame").forEach(renderBuilder);
   window.scrollTo(0, 0);
@@ -438,10 +449,10 @@ document.addEventListener("click", (ev) => {
     <p>${r === n ? "All correct!" : r >= n * 0.7 ? "Well done." : "Good effort. The words you missed will come back in your next review."}</p>
     ${quiz.mode === "review" ? `<p class="streak"><b>${store.streak}</b> day streak</p>` : ""}
     ${quiz.wrong.length ? `<div class="missed"><h3>Have another look</h3><ul>${quiz.wrong.map((q) => q.answer ? `<li>${spk(q.answer.h)}<span class="zh">${esc(q.answer.h)}</span> <span class="py-always">${esc(q.answer.p)}</span> · ${esc(q.answer.e)}</li>` : `<li>${q.type === "order" ? spk(q.after) : ""}<span class="zh">${esc(q.after || "")}</span></li>`).join("")}</ul></div>` : ""}
-    ${quiz.mode === "station" ? (() => { const ss = stationStats(ST[quiz.sid]); return `<p class="hint">You have practised <b>${ss.p}</b> of ${ss.n} items in this station${ss.p < ss.n ? ". The next set starts with the ones you haven't done yet." : "."}</p>`; })() : ""}
+    ${quiz.mode === "station" ? (() => { const ss = stationStats(ST[quiz.sid]); return `<p class="hint">This station: ${tally(ss.p, ss.k, ss.n)}${ss.p < ss.n ? ". The next set starts with the ones you haven't practiced yet." : ""}</p>${doneLine(ss)}`; })() : ""}
     ${quiz.mode === "test" ? `<p class="lock">Today's ${quiz.kind === "g" ? "grammar" : "sentence"} test is saved: <b>${r}/${n}</b>. ${SYNC_ON ? "It is saved for your teacher automatically." : "Your teacher sees it when you press Send to teacher on My progress."}</p>` : lockLine()}
     ${quiz.mode === "fix" ? `<p class="lock">Done for today. Tomorrow, get these right on the first try and they count as learned.</p>` : ""}
-    <div class="done-actions">${quiz.mode === "station" ? `<button type="button" class="btn primary" id="again" data-sid="${esc(quiz.sid)}">Practise another set</button> <a class="btn ghost" href="${back}">Back to station</a>` : `<a class="btn primary" href="${back}">${quiz.mode === "final" || quiz.mode === "test" ? "Back to final review" : back === "#progress" ? "Back to My progress" : "Back to map"}</a>`}</div>
+    <div class="done-actions">${quiz.mode === "station" ? `<button type="button" class="btn primary" id="again" data-sid="${esc(quiz.sid)}">Practice another set</button> <a class="btn ghost" href="${back}">Back to station</a>` : `<a class="btn primary" href="${back}">${quiz.mode === "final" || quiz.mode === "test" ? "Back to final review" : back === "#progress" ? "Back to My progress" : "Back to map"}</a>`}</div>
   </section>`;
   quiz = null;
 });
@@ -484,7 +495,7 @@ function restoreCode(code) {
   for (const kv of parts[6].split(",").filter(Boolean)) { const k = kv.lastIndexOf("="); put(kv.slice(0, k), kv.slice(k + 1)); }
   const flags = {}; (parts[7] || "").split(",").filter(Boolean).forEach((h) => { flags[h] = true; });
   const tests = Object.assign({}, store.tests || {}, testsFromCode(parts[8]));
-  store = { items, flags, tests, ans: store.ans || {}, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
+  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
   save();
 }
 const wChip = (h) => { const w = WORDS[h] || { p: "", e: "" }; return `<span class="wchip">${spk(h)}<span class="zh">${esc(h)}</span><span class="py">${esc(w.p)}</span><span class="en">${esc(w.e)}</span></span>`; };
@@ -605,6 +616,17 @@ function api(body, keepalive) {
   return fetch(SYNC.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), keepalive: !!keepalive })
     .then((r) => r.json());
 }
+// Study time (for the teacher): seconds of active use per day. A 15-second tick counts only when
+// the page is on screen and the student clicked, tapped or typed in the last 60 seconds.
+let lastAct = 0;
+["click", "keydown", "touchstart"].forEach((t) => document.addEventListener(t, () => { lastAct = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (document.visibilityState !== "visible" || Date.now() - lastAct > 60000) return;
+  const t = today(); store.sec = store.sec || {}; store.sec[t] = (store.sec[t] || 0) + 15;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+  if (SYNC_ON && store.sec[t] % 60 === 0) sync.dirty = true; // goes out with the next save, or when the page closes
+}, 15000);
+const minutesToday = () => Math.round(((store.sec || {})[today()] || 0) / 60);
 function markDirty() {
   if (!SYNC_ON) return;
   sync.dirty = true;
@@ -618,7 +640,7 @@ function syncPayload() {
   return { action: "save", secret: sync.auth.secret, map: MAPID, day: isoOf(t), ready: es ? es.ready : "", goal: p ? p.target : "",
     units: es ? es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ") : "",
     fix: es ? fixIds(es).length : "", notPractised: es ? es.all.filter((id) => !(item(id).seen > 0)).length : "",
-    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, code: makeCode() };
+    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), code: makeCode() };
 }
 function pushNow(keepalive) {
   if (!SYNC_ON || !sync.auth || !sync.dirty || sync.state === "saving") return;
@@ -704,19 +726,19 @@ function syncStart() {
 function reviewIntro() {
   if (typeof EXAM === "undefined") return "";
   const es = examStats(); const d = daysToExam();
-  return `<b>Final exam review:</b> you are <b>${es.ready}%</b> ready${d > 0 ? ` · ${d} days to go` : ""}. Practise a station, then <a href="#progress">see what's left →</a>${planToday() ? `<br>Today: review <b>${esc(unitNames(planToday().units))}</b> · goal <b>${planToday().target}%</b> ready by tonight · <a href="#final">today's test →</a>` : ""}`;
+  return `<b>Final exam review:</b> you are <b>${es.ready}%</b> ready${d > 0 ? ` · ${d} days to go` : ""}. Practice a station, then <a href="#progress">see what's left →</a>${planToday() ? `<br>Today: review <b>${esc(unitNames(planToday().units))}</b> · goal <b>${planToday().target}%</b> ready by tonight · <a href="#final">today's test →</a>` : ""}`;
 }
 function viewProgressReview(msg) {
   setTab("progress");
   const es = examStats(); const d = daysToExam(); const A = allStats(); const H = hskStats();
-  const sts = OPEN.map((s) => ({ s, ...stationStats(s) })); const m = sts.filter((x) => x.mastered).length;
+  const sts = orderedStations().map((s) => ({ s, ...stationStats(s) })); const m = sts.filter((x) => x.mastered).length;
   const fixN = fixIds(es).length; const newN = es.all.filter((id) => !(item(id).seen > 0)).length; const ns = newStation(es);
   const code = makeCode();
   const wrongW = Object.keys(WORDS).filter((h) => { const it = item("w:" + h); return it.seen > 0 && it.b === 0 && (it.w || 0) > 0; }).slice(0, 25);
   const notYetW = Object.keys(WORDS).filter((h) => { const it = item("w:" + h); return it.seen > 0 && it.b < 2 && !wrongW.includes(h); }).slice(0, 25);
   const params = new URLSearchParams({ usp: "pp_url" });
   params.set(ENTRY.code, code);
-  params.set(ENTRY.words, `exam ready ${es.ready}% · ${es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ")} · to fix ${fixN} · not practised ${newN} | learned ${A.k}/${A.n} · practised ${A.p}${H ? ` | HSK1 ${H.k}/${H.n}` : ""}`);
+  params.set(ENTRY.words, `exam ready ${es.ready}% · ${es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ")} · to fix ${fixN} · not practiced ${newN} | practiced ${A.p} · learned ${A.k} · total ${A.n}${H ? ` | HSK1 ${H.k}/${H.n}` : ""}`);
   params.set(ENTRY.stations, `${m}/${sts.length}`);
   if (ENTRY.test) { params.set(ENTRY.test, testLine()); params.set(ENTRY.reviews, `${store.reviews} (streak ${store.streak} days)`); }
   else params.set(ENTRY.reviews, `${testLine()} | ${store.reviews} reviews (streak ${store.streak} days)`);
@@ -729,22 +751,22 @@ function viewProgressReview(msg) {
   main.innerHTML = `<section class="block"><h2>Final exam review</h2>
     <p class="hint">${esc(EXAM.name)}: from ${esc(dateTxt)}${d > 0 ? ` · <b>${d}</b> days to go` : ""}</p>
     <div class="ready"><b>${es.ready}%</b><span>ready for the exam</span></div>
-    <ul class="plist exam">${es.units.map((u) => `<li><span class="pname"><span class="zh">${esc(u.label.split(" · ")[0])}</span><span class="en">${esc(u.label.split(" · ").slice(1).join(" · "))}</span></span>${meter2(u.k, u.p, u.n)}<span class="num">${u.k}/${u.n}<small>learned</small></span><span>${u.n && u.k === u.n ? "✓" : ""}</span></li>`).join("")}</ul>
-    <p class="hint"><b>Learned</b> = right on your first try of the day. A pinyin hint is fine: the exam paper has pinyin too. ${EXAM.weights.map((w) => `Weeks ${w.from}–${w.to} count for ${w.weight}%`).join(", ")} of the exam.</p>
+    <ul class="plist exam">${newestUnits(es.units, (u) => u.sts).map((u) => `<li><span class="pname"><span class="zh">${esc(u.label.split(" · ")[0])}</span><span class="en">${esc(u.label.split(" · ").slice(1).join(" · "))}</span></span><span class="bar">${meter2(u.k, u.p, u.n)}${tally(u.p, u.k, u.n)}</span><span>${u.n && u.k === u.n ? "✓" : ""}</span></li>`).join("")}</ul>
+    <p class="hint"><b>Practiced</b> = you have answered it. <b>Learned</b> = right on your first try of the day. <b>Total</b> = all the items. A pinyin hint is fine: the exam paper has pinyin too. ${EXAM.weights.map((w) => `Weeks ${w.from}–${w.to} count for ${w.weight}%`).join(", ")} of the exam.</p>
     ${goalLine(es.ready)}
   </section>
   ${testsBlock()}
   <section class="block"><h3>What to review next</h3>
     <h4 class="step">1 · By station</h4>
-    <p class="hint">Open a station on the map and practise it. Dark = learned · light = practised.</p>
-    <ul class="plist">${es.units.flatMap((u) => u.sts).map((st) => ({ s: st, ...stationStats(st) })).map((x) => `<li><a href="#s-${x.s.id}"><span class="pname"><span class="zh">${esc(x.s.title)}</span><span class="en">${esc(x.s.when)}</span></span>${meter2(x.k, x.p, x.n)}<span class="num">${x.k}/${x.n}<small>${x.p} practised</small></span>${x.n && x.k === x.n ? '<span class="tick">✓</span>' : "<span></span>"}</a></li>`).join("")}</ul>
+    <p class="hint">Open a station on the map and practice it. Dark = learned · light = practiced.</p>
+    <ul class="plist">${newestUnits(es.units, (u) => u.sts).flatMap((u) => newestFirst(u.sts)).map((st) => ({ s: st, ...stationStats(st) })).map((x) => `<li><a href="#s-${x.s.id}"><span class="pname"><span class="zh">${esc(x.s.title)}</span><span class="en">${esc(x.s.when)}</span></span><span class="bar">${meter2(x.k, x.p, x.n)}${tally(x.p, x.k, x.n)}</span>${x.n && x.k === x.n ? '<span class="tick">✓</span>' : "<span></span>"}</a></li>`).join("")}</ul>
     <h4 class="step">2 · Fix my mistakes</h4>
     ${fixN ? `<p><a class="btn primary" href="#fix">Fix my mistakes</a></p><p class="hint">${fixN} items you got wrong or haven't learned yet. A wrong answer comes back in the same set until you get it right. Something you fix today counts as learned when you get it right on the first try on another day.</p>` : `<p class="hint">No mistakes to fix right now.</p>`}
     <h4 class="step">3 · Try new items</h4>
-    ${newN ? `<p><a class="btn ghost" href="#new">Try new items</a></p><p class="hint">${newN} exam items you haven't practised yet${ns ? ` · next: ${esc(ns.s.title)} (${esc(ns.s.when)})` : ""}.</p>` : `<p class="hint">You have practised every exam item. Well done!</p>`}
+    ${newN ? `<p><a class="btn ghost" href="#new">Try new items</a></p><p class="hint">${newN} exam items you haven't practiced yet${ns ? ` · next: ${esc(ns.s.title)} (${esc(ns.s.when)})` : ""}.</p>` : `<p class="hint">You have practiced every exam item. Well done!</p>`}
   </section>
   ${H ? `<section class="block"><h3>HSK 1 route</h3>
-    <ul class="plist exam"><li><span class="pname"><span class="zh">HSK 1</span><span class="en">300 words</span></span>${meter2(H.k, H.p, H.n)}<span class="num">${H.k}/${H.n}<small>learned</small></span><span></span></li></ul>
+    <ul class="plist exam"><li><span class="pname"><span class="zh">HSK 1</span><span class="en">300 words</span></span><span class="bar">${meter2(H.k, H.p, H.n)}${tally(H.p, H.k, H.n)}</span><span></span></li></ul>
     <p class="hint">Your map has ${H.map} of the 300 HSK 1 words so far. You will meet the rest next term, on the way to the HSK 1 test.</p>
   </section>` : ""}
   ${syncBlock()}
@@ -764,7 +786,7 @@ function viewProgressReview(msg) {
 function viewProgress(msg) {
   if (REVIEW && typeof EXAM !== "undefined") return viewProgressReview(msg);
   setTab("progress");
-  const sts = OPEN.map((s) => ({ s, ...stationStats(s) }));
+  const sts = orderedStations().map((s) => ({ s, ...stationStats(s) }));
   const m = sts.filter((x) => x.mastered).length;
   const N = Object.keys(WORDS).length;
   const A = allStats();
@@ -774,7 +796,7 @@ function viewProgress(msg) {
   const settlingW = Object.keys(WORDS).filter((h) => item("w:" + h).b === 1).slice(0, 25);
   const params = new URLSearchParams({ usp: "pp_url" });
   params.set(ENTRY.code, code);
-  params.set(ENTRY.words, `${A.p}/${A.n} practised · ${A.once} right once · ${A.k} learned | learned: words ${A.w.k}/${A.w.n} · grammar ${A.g.k}/${A.g.n} · sentences ${A.o.k}/${A.o.n}`);
+  params.set(ENTRY.words, `practiced ${A.p} · learned ${A.k} · total ${A.n} | learned: words ${A.w.k}/${A.w.n} · grammar ${A.g.k}/${A.g.n} · sentences ${A.o.k}/${A.o.n}`);
   params.set(ENTRY.stations, `${m}/${sts.length}`);
   if (ENTRY.test) { params.set(ENTRY.test, testLine()); params.set(ENTRY.reviews, `${store.reviews} (streak ${store.streak} days)`); }
   else params.set(ENTRY.reviews, `${testLine()} | ${store.reviews} reviews (streak ${store.streak} days)`);
@@ -784,12 +806,12 @@ function viewProgress(msg) {
   if (ENTRY.pending) params.set(ENTRY.pending, settlingW.join("、") || "none");
   const formUrl = FORM + "?" + params.toString();
   main.innerHTML = `<section class="block"><h2>My progress</h2>
-    <div class="tiles"><div class="tile"><b>${A.p}</b><span>/${A.n}<br>practised</span></div>
-    <div class="tile"><b>${A.once}</b><span>right once<br>lock in tomorrow</span></div>
-    <div class="tile"><b>${A.k}</b><span>/${A.n}<br>learned</span></div>
+    <div class="tiles"><div class="tile"><b>${A.p}</b><span>Practiced</span></div>
+    <div class="tile"><b>${A.k}</b><span>Learned</span></div>
+    <div class="tile"><b>${A.n}</b><span>Total</span></div>
     <div class="tile"><b>${m}</b><span>/${sts.length}<br>stations mastered</span></div>
     <div class="tile"><b>${store.streak}</b><span>day<br>streak</span></div></div>
-    <p class="hint">Three steps for every word, grammar point and sentence: <b>Practised</b> = you have answered it. <b>Right once</b> = you got it right; it's on its way. <b>Learned</b> = you got it right again on another day, so it really stays in your memory. A station is mastered when you have learned 80% of it.</p>
+    <p class="hint"><b>Practiced</b> = you have answered it. <b>Learned</b> = you got it right on two different days, so it really stays in your memory. <b>Total</b> = all the words, grammar points and sentences. A station is mastered when you have learned 80% of it.</p>
     ${lockLine()}
   </section>
   ${FORM ? `  <section class="block"><h3>Send to your teacher</h3>
@@ -803,11 +825,11 @@ function viewProgress(msg) {
     <div class="code"><input id="rcode" type="text" placeholder="M1.…" style="flex:1;min-width:220px;font:inherit;padding:6px 8px;border:1px solid var(--line, #d1d5db);border-radius:6px"><button type="button" class="btn ghost small" id="restore">Restore</button></div>
     ${msg ? `<p class="hint" role="status" style="margin-top:8px"><b>${esc(msg)}</b></p>` : ""}
   </section>
-  ${wrongW.length || settlingW.length ? `<section class="block"><h3>Words to practise</h3>
+  ${wrongW.length || settlingW.length ? `<section class="block"><h3>Words to practice</h3>
     ${wrongW.length ? `<p class="hint"><b>Got wrong last time</b> (${wrongW.length})</p><div class="wlist">${wrongW.map(wChip).join("")}</div>` : ""}
     ${settlingW.length ? `<p class="hint" style="margin-top:8px"><b>Right once, get it right again on another day</b> (${settlingW.length})</p><div class="wlist">${settlingW.map(wChip).join("")}</div>` : ""}
   </section>` : ""}
-  <section class="block"><h3>By station</h3><p class="hint">Dark = learned · middle = right once · light = practised</p><ul class="plist">${sts.map((x) => `<li><a href="#s-${x.s.id}"><span class="pname"><span class="zh">${esc(x.s.title)}</span><span class="en">${esc(x.s.en)}</span></span>${meter2(x.k, x.p, x.n, x.once)}<span class="num">${x.p}/${x.n}<small>${x.once} once · ${x.k} learned</small></span>${x.mastered ? '<span class="tick">✓</span>' : "<span></span>"}</a></li>`).join("")}</ul></section>
+  <section class="block"><h3>By station</h3><p class="hint">Dark = learned · light = practiced</p><ul class="plist">${sts.map((x) => `<li><a href="#s-${x.s.id}"><span class="pname"><span class="zh">${esc(x.s.title)}</span><span class="en">${esc(x.s.en)}</span></span><span class="bar">${meter2(x.k, x.p, x.n, x.once)}${tally(x.p, x.k, x.n)}</span>${x.mastered ? '<span class="tick">✓</span>' : "<span></span>"}</a></li>`).join("")}</ul></section>
   <section class="block reset"><button type="button" class="btn ghost small" id="reset">Reset my progress</button><span id="reset-confirm" hidden> Are you sure? <button type="button" class="btn danger small" id="reset-yes">Yes, reset</button></span></section>`;
 }
 document.addEventListener("click", async (ev) => {
@@ -827,18 +849,18 @@ store.flags = store.flags || {};
 const needsWork = (h) => { const it = item("w:" + h); return !!store.flags[h] || (it.seen > 0 && it.b === 0) || ((it.w || 0) > 0 && it.b < 2); };
 // Groups: in exam review, one per exam unit (as on the map), plus stations outside the exam; otherwise map zones.
 const FIN = (REVIEW && typeof EXAM !== "undefined" && EXAM.units) ? (() => {
-  const g = EXAM.units.map((u, i) => ({ id: "u" + i, name: u.label, zh: u.zh || "", sts: u.stations.map((id) => ST[id]).filter((s) => s && !s.locked) }));
+  const g = newestUnits(EXAM.units.map((u, i) => ({ id: "u" + i, name: u.label, zh: u.zh || "", sts: newestFirst(u.stations.map((id) => ST[id]).filter((s) => s && !s.locked)) })), (x) => x.sts);
   const inExam = new Set(g.flatMap((x) => x.sts.map((s) => s.id)));
-  const rest = OPEN.filter((s) => !inExam.has(s.id));
+  const rest = newestFirst(OPEN.filter((s) => !inExam.has(s.id)));
   return [{ id: "all", name: "Whole exam", zh: "全部", sts: g.flatMap((x) => x.sts) }, ...g, ...(rest.length ? [{ id: "x", name: "Not in the exam", zh: "考试以外", sts: rest }] : [])];
-})() : [{ id: "all", name: "All units", zh: "全部", sts: OPEN }, ...ZONES.map((z) => ({ id: z.id, name: z.name, zh: z.zh, sts: OPEN.filter((s) => s.zone === z.id) }))];
+})() : [{ id: "all", name: "All units", zh: "全部", sts: newestFirst(OPEN) }, ...newestUnits(ZONES.map((z) => ({ id: z.id, name: z.name, zh: z.zh, sts: newestFirst(OPEN.filter((s) => s.zone === z.id)) })), (x) => x.sts)];
 const zoneStations = (z) => (FIN.find((g) => g.id === z) || FIN[0]).sts;
 const zoneWords = (z) => [...new Set(zoneStations(z).flatMap(stWords))].filter((h) => WORDS[h]);
 const fin = { z: "all", only: false, oz: "all", gz: "all" };
 function wallCard(h) {
   const w = WORDS[h]; const fl = !!store.flags[h];
   const cls = needsWork(h) ? " need" : known(h) ? " known" : "";
-  return `<div class="wcard${cls}"><button type="button" class="word" data-h="${esc(h)}" aria-label="${esc(h)}, ${esc(w.e)}">${SPK_IN}<span class="w-zh">${esc(h)}</span><span class="py w-py">${esc(w.p)}</span><span class="w-en">${esc(w.e)}</span></button>
+  return `<div class="wcard${cls}"><button type="button" class="word" data-h="${esc(h)}" aria-label="${esc(h)}, ${esc(w.e)}">${SPK_IN}<span class="w-zh">${esc(h)}</span><span class="py w-py">${esc(w.p)}</span><span class="w-en">${esc(w.e)}</span>${cls === " known" ? '<span class="tick" aria-hidden="true">✓</span>' : ""}</button>
     <button type="button" class="flag" data-flag="${esc(h)}" aria-pressed="${fl}">${fl ? "★ Not sure" : "☆ Not sure?"}</button></div>`;
 }
 function viewFinal() {
@@ -848,26 +870,28 @@ function viewFinal() {
   const words = zoneWords(fin.z); const need = words.filter(needsWork); const shown = fin.only ? need : words;
   const os = sentItems(zoneStations(fin.oz)); const ok = os.filter(knownId).length;
   const gs = grammarItems(zoneStations(fin.gz)).map(idOf); const gk = gs.filter(knownId).length;
+  const op = os.filter(seenId).length; const gp = gs.filter(seenId).length; const wk = words.filter(known).length; const wp = words.filter(practised).length;
   const scope = REVIEW && typeof EXAM !== "undefined" ? `The ${esc(EXAM.name.toLowerCase())} covers Weeks ${EXAM.weights[0].from}–${EXAM.weights[EXAM.weights.length - 1].to}.` : "The final exam covers everything from Week 1.";
   main.innerHTML = `<section class="block"><h2>总复习 · Final review</h2><p class="hint">${scope} Three steps, unit by unit or all mixed: 1 · find the words you still need on the word wall · 2 · check the grammar · 3 · build sentences.</p></section>
   ${todayTestBlock()}
   <section class="block"><h3>生词墙 · Word wall</h3>
-    <p class="hint"><b class="k-need">Red</b> = words to practise: you got them wrong, or you marked them ★ Not sure. <b class="k-ok">Green</b> = learned. Tap a word for its pinyin and meaning. Tap ☆ to mark a word you haven't remembered yet; tap it again when you know it.</p>
+    <p class="hint"><b class="k-need">Red</b> = words to practice: you got them wrong, or you marked them ★ Not sure. <b class="k-ok">Green</b> = learned. Tap a word for its pinyin and meaning. Tap ☆ to mark a word you haven't remembered yet; tap it again when you know it.</p>
     <div class="zrow">${chips(fin.z, "wz")}</div>
-    <div class="wall-bar"><label class="only"><input type="checkbox" id="only"${fin.only ? " checked" : ""}> Only words to practise (${need.length} of ${words.length})</label>
-      ${need.length ? `<a class="btn primary small" href="#fw-${fin.z}">Practise these words</a>` : ""}</div>
-    <div class="words wall">${shown.length ? shown.map(wallCard).join("") : '<p class="hint">Nothing to practise here. Well done!</p>'}</div>
+    <div class="wall-bar"><label class="only"><input type="checkbox" id="only"${fin.only ? " checked" : ""}> Only words to practice (${need.length})</label>
+      ${need.length ? `<a class="btn primary small" href="#fw-${fin.z}">Practice these words</a>` : ""}</div>
+    <p class="hint">${tally(wp, wk, words.length)}</p>
+    <div class="words wall">${shown.length ? shown.map(wallCard).join("") : '<p class="hint">Nothing to practice here. Well done!</p>'}</div>
   </section>
   <section class="block"><h3>句型 · Grammar check</h3>
     <p class="hint">Fill the gap, or pick the sentence that is right. Choose one unit, or mix all units.</p>
     <div class="zrow">${chips(fin.gz, "gz")}</div>
-    <p class="hint">${gs.length} questions · ${gk} learned</p>
+    <p class="hint">${tally(gp, gk, gs.length)}</p>
     ${gs.length ? `<a class="btn primary" href="#fg-${fin.gz}">Start: ${Math.min(10, gs.length)} questions</a>` : '<p class="hint">No grammar questions in this unit yet.</p>'}
   </section>
   <section class="block"><h3>排词成句 · Sentence building</h3>
     <p class="hint">Put the words in the right order. Choose one unit, or mix all units.</p>
     <div class="zrow">${chips(fin.oz, "oz")}</div>
-    <p class="hint">${os.length} sentences · ${ok} learned</p>
+    <p class="hint">${tally(op, ok, os.length)}</p>
     ${os.length ? `<a class="btn primary" href="#fo-${fin.oz}">Start: ${Math.min(10, os.length)} sentences</a>` : '<p class="hint">No sentences in this unit yet.</p>'}
   </section>`;
 }
