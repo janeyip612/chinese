@@ -252,7 +252,7 @@ const SENTENCES = {"y1":[
  {"t":[["有","yǒu"],["大一点儿的","dà yìdiǎnr de"],["吗","ma"]],
 "e":"？","en":"Do you have a bigger one?"},
  {"t":[["我","wǒ"],["可以","kěyǐ"],["试试","shìshi"],["吗","ma"]],
-"e":"？","en":"Can I try it on?"},
+"e":"？","en":"Can I try it on?","alt":[["我","试试","可以","吗"]]},
  {"t":[["太贵了","tài guì le"],["！",""],["便宜一点儿","piányi yìdiǎnr"],["吧","ba"]],
 "e":"。","en":"Too expensive! A bit cheaper, please."},
  {"t":[["我","wǒ"],["要","yào"],["两双","liǎng shuāng"],["鞋子","xiézi"]],
