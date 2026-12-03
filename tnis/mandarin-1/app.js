@@ -27,6 +27,8 @@ function grade(id, ok, hinted, retry) {
   const firstToday = it.last !== t;
   it.seen++;
   store.ans = store.ans || {}; store.ans[t] = (store.ans[t] || 0) + 1;
+  // answers per hour of the day (local time), for the teacher's "when do they practise" view
+  const hr = new Date().getHours(); store.hrs = store.hrs || {}; const hd = (store.hrs[t] = store.hrs[t] || {}); hd[hr] = (hd[hr] || 0) + 1;
   if (REVIEW) {
     // pinyin hint is fine (the exam has pinyin); a retry or a second try on the same day is not
     if (ok && !retry && firstToday) { it.b = Math.max(it.b, 2); it.d = t + INTERVALS[it.b]; }
@@ -495,7 +497,7 @@ function restoreCode(code) {
   for (const kv of parts[6].split(",").filter(Boolean)) { const k = kv.lastIndexOf("="); put(kv.slice(0, k), kv.slice(k + 1)); }
   const flags = {}; (parts[7] || "").split(",").filter(Boolean).forEach((h) => { flags[h] = true; });
   const tests = Object.assign({}, store.tests || {}, testsFromCode(parts[8]));
-  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
+  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, hrs: store.hrs || {}, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
   save();
 }
 const wChip = (h) => { const w = WORDS[h] || { p: "", e: "" }; return `<span class="wchip">${spk(h)}<span class="zh">${esc(h)}</span><span class="py">${esc(w.p)}</span><span class="en">${esc(w.e)}</span></span>`; };
@@ -640,7 +642,7 @@ function syncPayload() {
   return { action: "save", secret: sync.auth.secret, map: MAPID, day: isoOf(t), ready: es ? es.ready : "", goal: p ? p.target : "",
     units: es ? es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ") : "",
     fix: es ? fixIds(es).length : "", notPractised: es ? es.all.filter((id) => !(item(id).seen > 0)).length : "",
-    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), code: makeCode() };
+    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), hours: (store.hrs || {})[t] || {}, code: makeCode() };
 }
 function pushNow(keepalive) {
   if (!SYNC_ON || !sync.auth || !sync.dirty || sync.state === "saving") return;
