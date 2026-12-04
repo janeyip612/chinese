@@ -22,7 +22,13 @@ const MODE = "review";
 // Final exam. Units as in the Semester Exam Planner; weights: Weeks 1–8 count 35%, Weeks 10–16 count 65% (Jane, 2026-11-16; Week 16 added 2026-11-25).
 // Last year's stations (week 0) are not in the exam.
 const EXAM = {
-  name: "Final exam", date: "2026-12-07",
+  name: "Final exam", date: "2026-12-09",
+  // Exam day (Jane, 2026-12-04): 10iA, Wednesday 9 December, periods 7–9, room O306.
+  classes: {
+    "Mandarin II": { day: "2026-12-09", when: "Wednesday 9 December, periods 7–9", label: "10iA" },
+    "10iA": { day: "2026-12-09", when: "Wednesday 9 December, periods 7–9", label: "10iA" },
+  },
+  room: "O306",
   weights: [
     { from: 1, to: 8, weight: 35 },
     { from: 10, to: 16, weight: 65 },

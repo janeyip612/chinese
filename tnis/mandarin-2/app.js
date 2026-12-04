@@ -497,13 +497,22 @@ function restoreCode(code) {
   for (const kv of parts[6].split(",").filter(Boolean)) { const k = kv.lastIndexOf("="); put(kv.slice(0, k), kv.slice(k + 1)); }
   const flags = {}; (parts[7] || "").split(",").filter(Boolean).forEach((h) => { flags[h] = true; });
   const tests = Object.assign({}, store.tests || {}, testsFromCode(parts[8]));
-  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, hrs: store.hrs || {}, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
+  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, hrs: store.hrs || {}, cls: store.cls, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
   save();
 }
 const wChip = (h) => { const w = WORDS[h] || { p: "", e: "" }; return `<span class="wchip">${spk(h)}<span class="zh">${esc(h)}</span><span class="py">${esc(w.p)}</span><span class="en">${esc(w.e)}</span></span>`; };
 // ───────── exam review (MODE "review") ─────────
 const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); };
-const daysToExam = () => (typeof EXAM !== "undefined" ? dayOf(EXAM.date) - today() : null);
+// Exam day per class: the class comes from the teacher's Classes tab (sent back after each save).
+const myExam = () => { if (typeof EXAM === "undefined") return null; const c = (EXAM.classes || {})[store.cls || ""]; if (c) return c;
+  const cs = Object.values(EXAM.classes || {}); return cs.length && cs.every((x) => x.day === cs[0].day) ? cs[0] : null; };
+const examDay = () => (myExam() ? myExam().day : EXAM.date);
+const daysToExam = () => (typeof EXAM !== "undefined" ? dayOf(examDay()) - today() : null);
+const examWhen = () => { const me = myExam(); const room = EXAM.room ? `, room ${EXAM.room}` : "";
+  if (me) return `${me.when}${room}`;
+  const seen = {}; Object.values(EXAM.classes || {}).forEach((c) => { const k = c.when; (seen[k] = seen[k] || []).includes(c.label) || seen[k].push(c.label); });
+  const parts = Object.entries(seen).map(([w, ls]) => `${ls.join(" & ")}: ${w}`);
+  return parts.length ? parts.join(" · ") + room : new Date(EXAM.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }); };
 function examStats() {
   const partOf = (s) => EXAM.weights.find((w) => s.week >= w.from && s.week <= w.to) || null;
   const units = EXAM.units.map((u) => {
@@ -648,7 +657,7 @@ function pushNow(keepalive) {
   if (!SYNC_ON || !sync.auth || !sync.dirty || sync.state === "saving") return;
   sync.state = "saving"; sync.dirty = false; syncBadge();
   api(syncPayload(), keepalive).then((r) => {
-    if (r.ok) { sync.state = "saved"; sync.at = Date.now(); }
+    if (r.ok) { sync.state = "saved"; sync.at = Date.now(); if (r.cls && r.cls !== store.cls) { store.cls = r.cls; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (location.hash === "#progress" || location.hash === "") try { route(); } catch (e) {} } }
     else if (/sign in again/.test(r.error || "")) { signOut(); sync.msg = "Please sign in again."; }
     else { sync.state = "error"; sync.dirty = true; sync.msg = r.error || ""; }
   }).catch(() => { sync.state = "offline"; sync.dirty = true; setTimeout(() => pushNow(), 60000); })
@@ -749,9 +758,8 @@ function viewProgressReview(msg) {
   if (ENTRY.wrong) params.set(ENTRY.wrong, wrongW.join("、") || "none");
   if (ENTRY.pending) params.set(ENTRY.pending, notYetW.join("、") || "none");
   const formUrl = FORM && !SYNC_ON ? FORM + "?" + params.toString() : "";
-  const dateTxt = new Date(EXAM.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" });
   main.innerHTML = `<section class="block"><h2>Final exam review</h2>
-    <p class="hint">${esc(EXAM.name)}: from ${esc(dateTxt)}${d > 0 ? ` · <b>${d}</b> days to go` : ""}</p>
+    <p class="hint">${esc(EXAM.name)}: <b>${esc(examWhen())}</b>${d > 0 ? ` · <b>${d}</b> days to go` : d === 0 ? " · <b>today</b>" : ""}</p>
     <div class="ready"><b>${es.ready}%</b><span>ready for the exam</span></div>
     <ul class="plist exam">${newestUnits(es.units, (u) => u.sts).map((u) => `<li><span class="pname"><span class="zh">${esc(u.label.split(" · ")[0])}</span><span class="en">${esc(u.label.split(" · ").slice(1).join(" · "))}</span></span><span class="bar">${meter2(u.k, u.p, u.n)}${tally(u.p, u.k, u.n)}</span><span>${u.n && u.k === u.n ? "✓" : ""}</span></li>`).join("")}</ul>
     <p class="hint"><b>Practiced</b> = you have answered it. <b>Learned</b> = right on your first try of the day. <b>Total</b> = all the items. A pinyin hint is fine: the exam paper has pinyin too. ${EXAM.weights.map((w) => `Weeks ${w.from}–${w.to} count for ${w.weight}%`).join(", ")} of the exam.</p>
