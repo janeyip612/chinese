@@ -22,7 +22,15 @@ const MODE = "review";
 // Final exam. Units as in the Semester Exam Planner; weights: Weeks 1–8 count 35%, Weeks 10–16 count 65% (Jane, 2026-11-16).
 // Week 16 is in the Mandarin I exam (Jane, 2026-11-23). Students' own "My Chinese Menu" words are not tested.
 const EXAM = {
-  name: "Final exam", date: "2026-12-07",
+  name: "Final exam", date: "2026-12-08",
+  // Exam day per class (Jane, 2026-12-04). Keys = the Class column of the Classes tab.
+  classes: {
+    "10i": { day: "2026-12-08", when: "Tuesday 8 December, periods 1–3", label: "10iB" },
+    "10iB": { day: "2026-12-08", when: "Tuesday 8 December, periods 1–3", label: "10iB" },
+    "9iB": { day: "2026-12-08", when: "Tuesday 8 December, periods 7–9", label: "9iB" },
+    "9iA": { day: "2026-12-10", when: "Thursday 10 December, periods 1–3", label: "9iA" },
+  },
+  room: "O306",
   weights: [
     { from: 1, to: 8, weight: 35 },
     { from: 10, to: 16, weight: 65 },
