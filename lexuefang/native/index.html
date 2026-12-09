@@ -230,9 +230,13 @@ const store = {
 
 /* ===== 朗读：只用普通话语音（不用粤语、港台语音），和 TNIS 学习地图同一个规则 ===== */
 const RANK = [/xiaoxiao|xiaoyi|yunxi|natural|online/i, /google.*(普通话|mandarin|chinese)|google/i, /lili|yu-?shu|tingting|ting-ting|binbin|premium|enhanced|增强/i, /huihui|kangkang|yaoyao/i];
+const NOT_MANDARIN = /(HK|MO|TW|yue|Hant|Cantonese|粤|粵|香港|Hong ?Kong|Sinji|HiuGaai|HiuMaan|WanLung|Meijia|台湾|臺灣|Taiwan)/i;
+function zhVoices() { return "speechSynthesis" in window ? speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /chinese|中文|普通话|粤/i.test(v.name)) : []; }
 function bestVoice() {
   if (!("speechSynthesis" in window)) return null;
-  const vs = speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/(HK|TW|yue|Hant|Cantonese|粤|Sinji)/i.test(v.lang + v.name));
+  const all = zhVoices(), mine = store.get("lxf_voice", "");
+  if (mine) { const m = all.find(v => v.name === mine); if (m) return m; } // 自己选过的声音优先
+  const vs = all.filter(v => /^(zh|cmn)/i.test(v.lang) && !NOT_MANDARIN.test(v.lang + " " + v.name));
   const score = v => { const i = RANK.findIndex(r => r.test(v.name)); return (i < 0 ? 9 : i) + (/CN|Hans/i.test(v.lang) ? 0 : 0.5); };
   return vs.sort((a, b) => score(a) - score(b))[0] || null;
 }
@@ -240,7 +244,13 @@ if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.
 function voiceNote() {
   const n = document.getElementById("voiceNote"); if (!n) return;
   const v = bestVoice();
-  n.textContent = v ? "🔊 朗读：" + v.name : "🔊 这台设备还没有普通话语音：iPad 设置 → 辅助功能 → 朗读内容 → 声音 → 中文 → 下载一个普通话声音（如 Tingting 或 Lili）。";
+  n.innerHTML = (v ? "🔊 朗读：" + v.name + "（" + v.lang + "）" : "🔊 这台设备还没有普通话语音：iPad 设置 → 辅助功能 → 朗读内容 → 声音 → 中文 → 下载一个普通话声音（如 Tingting 或 Lili）。") + ' <button class="link" id="voicePick" style="border:0;background:none;color:var(--blue);cursor:pointer;font-size:12px">换声音</button><div id="voiceList"></div>';
+  document.getElementById("voicePick").onclick = () => {
+    const box = document.getElementById("voiceList"), all = zhVoices();
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    box.innerHTML = all.length ? all.map((x, i) => `<button class="chip" data-i="${i}" style="margin:4px;font-size:13px;padding:6px 10px">${NOT_MANDARIN.test(x.lang + " " + x.name) ? "✗ " : ""}${x.name} · ${x.lang}</button>`).join("") + '<div style="font-size:12px">点一个声音试听；✗ 是粤语或台湾腔，不要选。</div>' : "这台设备没有中文声音。";
+    box.querySelectorAll(".chip").forEach(b => b.onclick = () => { const x = all[+b.dataset.i]; store.set("lxf_voice", x.name); say("你好，我们一起学中文。"); voiceNote(); });
+  };
 }
 function say(text, rate) {
   if (!("speechSynthesis" in window) || !text) return;
