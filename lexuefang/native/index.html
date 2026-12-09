@@ -278,6 +278,15 @@ function pickEarly(n, skip) {
     .sort((a, b) => rank[a[1].s] - rank[b[1].s] || (a[1].due < b[1].due ? -1 : 1))
     .slice(0, n).map(([c]) => c);
 }
+// 还想练：今天答错过的字 → 今天做过的字 → 已经认识的字（练熟）。同一天重复做不会多算「认识」
+function pickRepeat(n, skip) {
+  const t = today(), wrong = (S.log[t] && S.log[t].wrong) || [];
+  const ok = c => S.chars[c] && !skip.includes(c);
+  const a = shuffle([...new Set(wrong)].filter(ok));
+  const b = shuffle(Object.keys(S.chars).filter(c => ok(c) && S.chars[c].lastDay === t && !a.includes(c)));
+  const k = shuffle(Object.keys(S.chars).filter(c => ok(c) && S.chars[c].s === "known" && !a.includes(c) && !b.includes(c)));
+  return a.concat(b, k).slice(0, n);
+}
 function pickSentences(n, extra) {
   const t = today(), recent = addDays(t, -7), sent = S.sent || {};
   const has = c => S.chars[c] || extra.includes(c);
@@ -287,8 +296,9 @@ function pickSentences(n, extra) {
     const known = hs.filter(c => S.chars[c] && S.chars[c].s === "known").length;
     return { s, unknown, share: known / hs.length, fit: (known / hs.length) * Math.min(hs.length, 10) };
   };
-  return shuffle(SENTENCES).filter(s => !(sent[s] && sent[s] >= recent)).map(score)
-    .filter(o => o.unknown === 0).sort((a, b) => b.fit - a.fit).slice(0, n).map(o => o.s);
+  const fresh = shuffle(SENTENCES).filter(s => !(sent[s] && sent[s] >= recent)).map(score).filter(o => o.unknown === 0).sort((a, b) => b.fit - a.fit);
+  const again = shuffle(SENTENCES).filter(s => sent[s] && sent[s] >= recent).map(score).filter(o => o.unknown === 0);
+  return fresh.concat(again).slice(0, n).map(o => o.s);
 }
 function buildSet() {
   const l = todayLog();
@@ -299,6 +309,7 @@ function buildSet() {
   const skip = news.map(x => x.c);
   let due = pickDue(nRev, skip);
   if (due.length < nRev) due = due.concat(pickEarly(nRev - due.length, skip.concat(due)));
+  if (due.length < nRev) due = due.concat(pickRepeat(nRev - due.length, skip.concat(due)));
   const items = news.map(x => ({ t: "new", ...x }))
     .concat(shuffle(due).map(c => ({ t: "rev", c })))
     .concat(sents.map(s => ({ t: "sent", s })));
@@ -505,6 +516,7 @@ function record(c, right) {
     v.x = (v.x || 0) + 1;
     v.ok = v.s === "known" ? (v.ok || []).slice(-1) : [];
     v.due = addDays(t, 1);
+    l.wrong = (l.wrong || []).filter(x => x !== c).concat(c);
   }
   v.s = statusOf(v);
   save();
