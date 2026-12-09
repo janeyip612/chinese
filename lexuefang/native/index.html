@@ -328,8 +328,18 @@ function save() {
   saveTimer = setTimeout(pushNow, 800);
 }
 async function pushNow() {
+  if (!S || !CODE) return;
   if (!CONFIG.sync) { note("（还没连接老师的表格，进度先存在这台设备上）"); return; }
-  try { note("保存中…"); await api({ action: "save", code: CODE, day: today(), state: S, summary: summary() }); note("✓ 已保存"); }
+  try {
+    note("保存中…");
+    const j = await api({ action: "save", code: CODE, day: today(), state: S, summary: summary() });
+    if (j.stale && j.state) { // 别的设备有更新的进度：换成最新的
+      S = j.state; S.chars = S.chars || {}; S.log = S.log || {}; S.books = S.books || []; S.sent = S.sent || {};
+      store.set("lxf_state_" + CODE, S); P = null;
+      if (!$("#v-home").classList.contains("hidden")) renderHome();
+      note("✓ 已换成最新的进度");
+    } else note("✓ 已保存");
+  }
   catch (e) { note("没连上网络，进度先存在这台设备上，下次会自动补上"); }
 }
 function note(t) { const n = $("#syncNote"); if (n) n.textContent = t; }
@@ -359,7 +369,7 @@ $$(".tabs button").forEach(b => b.onclick = () => {
 function renderWho() {
   $("#who").innerHTML = CODE ? `${NAME || CODE}<br><button id="logout">换一个人</button>` : "";
   const lo = $("#logout");
-  if (lo) lo.onclick = () => { if (confirm("要换一个学员吗？")) { store.set("lxf_code", ""); CODE = ""; S = null; renderWho(); show("login"); } };
+  if (lo) lo.onclick = () => { if (confirm("要换一个学员吗？")) { clearTimeout(saveTimer); store.set("lxf_code", ""); CODE = ""; S = null; P = null; renderWho(); show("login"); } };
 }
 function renderHome() {
   const l = S.log[today()] || {};
