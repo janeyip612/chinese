@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>乐学坊 · 每日识字</title>
+<style>
+:root{
+  --bg:#fbf7f0; --card:#ffffff; --ink:#2b2a28; --muted:#8a8278; --line:#ece4d8;
+  --red:#c8463a; --red-soft:#fbe9e6; --green:#2f8a5b; --green-soft:#e4f3ea;
+  --gold:#d99a2b; --gold-soft:#fbf0d9; --blue:#3567b5; --blue-soft:#e6eefb;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-tap-highlight-color:transparent}
+body{min-height:100vh}
+.wrap{max-width:680px;margin:0 auto;padding:20px 18px 60px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.brand{font-size:18px;font-weight:700;letter-spacing:.04em}
+.brand small{display:block;font-size:12px;font-weight:400;color:var(--muted);letter-spacing:0}
+.who{font-size:14px;color:var(--muted);text-align:right}
+.who button{border:0;background:none;color:var(--blue);font-size:13px;padding:2px 0;cursor:pointer}
+.sync{font-size:12px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 10px;text-align:center}
+.stat b{display:block;font-size:30px;line-height:1.1}
+.stat span{font-size:13px;color:var(--muted)}
+.steps .step{display:flex;align-items:center;gap:14px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.steps .step:last-child{border-bottom:0}
+.dot{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;
+  background:var(--gold-soft);color:var(--gold)}
+.step.done .dot{background:var(--green-soft);color:var(--green)}
+.step .t{flex:1}
+.step .t b{display:block;font-size:17px}
+.step .t span{font-size:13px;color:var(--muted)}
+.step .go{color:var(--muted);font-size:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:14px;
+  padding:14px 20px;font-size:17px;font-weight:600;cursor:pointer;background:var(--ink);color:#fff;min-height:52px}
+.btn.alt{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.btn.green{background:var(--green)} .btn.red{background:var(--red)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.4}
+.row{display:flex;gap:10px}
+.row .btn{flex:1}
+h2{font-size:20px;margin:0 0 6px}
+p.hint{color:var(--muted);font-size:14px;margin:0 0 16px}
+.big{font-size:min(38vw,190px);line-height:1;text-align:center;margin:10px 0 6px;font-family:"Kaiti SC","STKaiti","KaiTi","PingFang SC",serif}
+.word{text-align:center;font-size:30px;margin:4px 0 14px;letter-spacing:.06em}
+.word em{font-style:normal;color:var(--red);font-weight:700}
+.speak{display:flex;justify-content:center;margin:6px 0 18px}
+.speak button{width:64px;height:64px;border-radius:50%;border:0;background:var(--blue-soft);color:var(--blue);font-size:28px;cursor:pointer}
+.progress{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin:4px 0 18px}
+.progress i{display:block;height:100%;background:var(--gold);width:0;transition:width .3s}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.opt{font-size:64px;padding:16px 0;border-radius:18px;border:2px solid var(--line);background:var(--card);cursor:pointer;
+  font-family:"Kaiti SC","STKaiti","KaiTi","PingFang SC",serif;color:var(--ink)}
+.opt.right{border-color:var(--green);background:var(--green-soft)}
+.opt.wrong{border-color:var(--red);background:var(--red-soft)}
+.blank{display:inline-block;min-width:1.1em;border-bottom:3px solid var(--ink);color:transparent}
+.feedback{text-align:center;font-size:18px;min-height:28px;margin:12px 0 4px}
+.feedback.ok{color:var(--green)} .feedback.no{color:var(--red)}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 6px}
+input[type=text]{width:100%;font-size:18px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:10px 16px;font-size:16px;cursor:pointer}
+.chip.on{border-color:var(--ink);background:var(--ink);color:#fff}
+.wall{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wall span{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;font-size:22px;background:var(--green-soft)}
+.wall span.once{background:var(--gold-soft)} .wall span.seen{background:#f1ede6;color:var(--muted)}
+.legend{font-size:13px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.center{text-align:center}
+.celebrate{font-size:56px;text-align:center;margin:6px 0}
+.err{color:var(--red);font-size:14px;margin-top:10px;min-height:20px}
+.hidden{display:none!important}
+.sent{font-size:34px;line-height:1.7;text-align:center;margin:10px 0 18px;letter-spacing:.06em}
+.sent span{cursor:default;border-radius:8px;padding:0 2px}
+.sent.pick span.h{cursor:pointer;border-bottom:2px dashed var(--line)}
+.sent span.miss{background:var(--red-soft);color:var(--red)}
+.tag{display:inline-block;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--gold-soft);color:var(--gold);margin-bottom:6px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px;font-size:15px;cursor:pointer}
+.tabs button.on{border-color:var(--ink);background:var(--ink);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">乐学坊 · 每日识字<small>每天 10 分钟，一年认 500 个字</small></div>
+    <div class="who" id="who"></div>
+  </header>
+
+  <!-- 登录 -->
+  <section id="v-login" class="hidden">
+    <div class="card">
+      <h2>你好！</h2>
+      <p class="hint">请输入老师给你的学员码。</p>
+      <input type="text" id="codeIn" autocomplete="off" autocapitalize="characters" placeholder="例如 RN-K4P2">
+      <div class="err" id="loginErr"></div>
+      <button class="btn wide" id="loginBtn">开始</button>
+    </div>
+  </section>
+
+  <!-- 首页 -->
+  <section id="v-home" class="hidden">
+    <div class="tabs">
+      <button class="on" data-tab="today">今天</button>
+      <button data-tab="wall">我的字</button>
+    </div>
+    <div id="tab-today">
+      <div class="stats">
+        <div class="stat"><b id="sKnown">0</b><span>认识的字</span></div>
+        <div class="stat"><b id="sStreak">0</b><span>连续天数</span></div>
+        <div class="stat"><b id="sTotal">0</b><span>见过的字</span></div>
+      </div>
+      <div class="card center">
+        <h2 id="pTitle">今日练习</h2>
+        <p class="hint" id="pHint">约 8 分钟：新字、复习、读句子</p>
+        <button class="btn wide" id="startBtn">开始 ▶</button>
+      </div>
+      <div class="card steps">
+        <div class="step" data-go="read"><div class="dot">📖</div><div class="t"><b>读书打卡（选做）</b><span id="stRead">今天读了什么书？</span></div><div class="go">›</div></div>
+      </div>
+      <div class="sync center" id="syncNote"></div>
+      <div class="sync center" id="voiceNote" style="margin-top:6px"></div>
+    </div>
+    <div id="tab-wall" class="hidden">
+      <div class="card">
+        <h2>我的字</h2>
+        <div class="legend"><span><i style="background:var(--green-soft)"></i>认识</span><span><i style="background:var(--gold-soft)"></i>认对一次</span><span><i style="background:#f1ede6"></i>见过</span></div>
+        <div class="wall" id="wall"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 读书打卡 -->
+  <section id="v-read" class="hidden">
+    <div class="card">
+      <h2>读书打卡</h2>
+      <p class="hint">今天读了哪本书？读了多久？</p>
+      <label>书名</label>
+      <div class="chips" id="bookChips"></div>
+      <input type="text" id="bookIn" placeholder="新的一本书？在这里写书名" style="margin-top:10px">
+      <label>读了多久</label>
+      <div class="chips" id="minChips"></div>
+      <div class="err" id="readErr"></div>
+      <div class="row" style="margin-top:18px">
+        <button class="btn alt" data-back>返回</button>
+        <button class="btn green" id="readSave">打卡 ✓</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 今日练习 -->
+  <section id="v-practice" class="hidden">
+    <div class="card">
+      <div class="progress"><i id="pBar"></i></div>
+      <p class="hint center" id="qHint"></p>
+      <div id="qBody"></div>
+      <div class="feedback" id="qFb"></div>
+      <div id="qBtns"></div>
+    </div>
+    <button class="btn alt wide" data-back>先回首页（做过的会保存）</button>
+  </section>
+
+  <!-- 完成 -->
+  <section id="v-done" class="hidden">
+    <div class="card center">
+      <div class="celebrate">🎉</div>
+      <h2 id="doneTitle">做完了！</h2>
+      <p class="hint" id="doneText"></p>
+      <button class="btn green wide" id="moreBtn" style="margin-bottom:10px">继续练习一组 ▶</button>
+      <button class="btn alt wide" data-back>回首页</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const ORDER = "一是人了不在有大中国和为这上他个地年来我会以到时要出的生学说道民家子也成行下们于后就发自之对得主长可过天作分方用多你着部能市等业全里工公经本都而高政法面门动日进区事代那去心小同北定开产前其军还然起种所如现理机体表力好外与文当两实重新三么只山水关明从化平建又制南内西没此将员名手最东头者月间无安看见各城十相但已些正口通想度加第她合院物性战由位常点海意场武使次二向治因立数样身情入原问把路被并利石老教万知级量任江及应省资委务元美特期世湖回系比气汉总展电科金先声提品设或义王社很统处四首共马形己儿司太目基领队直计别女权话少流命至报米给打变果书清活几州华解议更称程今决张导术府才保交放管结师便走达族反再题色五京河接条规式县白它改风光运信受什组听布百济党指论强做取技黄神选记斯真却职号界件花类何眼兵传带空干农边据集联古广完质阳难增历史专官每住商即步认车台林必死游举线言皇土团收考求德叫近备研争非具李众连调感转笑革该持始英克士尔让拉思根格造较际亲单朝红型价校约器字段周亚深候则功属积快图火千准究往极育装许参半令吃观鱼精办像帝八复影告远群包整构料随划算象容示投势热值夫网望源息语股铁断派速怎需片爱律纪支早况病境证编越局推满且列觉服双未居除乐企引标确织初青志率项飞球节察龙响药站施均消客失轻存低甚般击曾防请离落显罗营足素视护副食创余照兴占巴虽洲村费易试星木黑左宝置跟央识维采六底宫房音环案批切斗富乡另倒若按查故突责严桥模仅胜杀围席态破承招杨负层须父供续状域似依银范修找九致密终血旅钱赛独细效玉冲获习医演毛尽脸弹楼艺航陆右协七攻镇检写苏宗章注阿抗弟坐验封紧劳户优财养适陈喜卫排射哥油刻留急降念云微伤例景拿绝阶座刘刚害印亿沙母酒助闻超审待压升送监策略限竟香配藏敌呢差仍兰温园树征善波哪词岛止预怕继皮执味份角草男普答益谁船惊核街夏宣掌田久著画辑奇尼剑吧谈背免孩礼材愿洋春架筑括晚乱乎讲尚良友临激刀夜室既敢邦挥昌板胡欧福港叶简苦担句岁荆贵娘守辖威宜衣帮块堂额错剧充欢够孙班呼阵销坚练脚退读测吴希宁换版异某顾曲楚典朱毒菜判救宋茶洪含顺啊鲜败货矿端兄归冷忙买险康评肉吗厂永哈沉散遗停笔假输牛洞松渐顶训录否述毕督控丰献姑忽爷互亮纳襄登咱钟伯臣雄季脑介鄂召饭暗扩祖齐短烈赶牌恩诉移诗础露届蒙静喝盘卖植授伊湾博痛减穿逐秘庭陵固禁票灵杂姓泽吸侧庆妈遇追甲馆补唐炮沿殿刺怪彩俄旧警索岸轮妇载靠附毫怀软骨探雷旁罪枪牙迎序慢盛雨墙恶谷顿危稳熟";
+const WORDS = {"一":"一个","是":"不是","人":"大人","了":"好了","不":"不要","在":"在家","有":"没有","大":"大小","中":"中国","国":"国家","和":"和平","为":"因为","这":"这个","上":"上学","他":"他们","个":"个子","地":"地方","年":"今年","来":"回来","我":"我们","会":"开会","以":"可以","到":"到家","时":"时候","要":"要是","出":"出去","的":"我的","生":"生日","学":"学校","说":"说话","道":"知道","民":"人民","家":"家人","子":"儿子","也":"也是","成":"成为","行":"不行","下":"下雨","们":"你们","于":"终于","后":"后来","就":"就是","发":"头发","自":"自己","之":"之后","对":"对不起","得":"得到","主":"主人","长":"长大","可":"可爱","过":"过去","天":"天气","作":"作业","分":"分钟","方":"方向","用":"有用","多":"多少","你":"你好","着":"看着","部":"全部","能":"能力","市":"城市","等":"等一下","业":"作业","全":"安全","里":"家里","工":"工人","公":"公园","经":"已经","本":"本子","都":"都是","而":"而且","高":"高兴","政":"政府","法":"办法","面":"面条","门":"开门","动":"动物","日":"日记","进":"进来","区":"小区","事":"事情","代":"代表","那":"那里","去":"出去","心":"开心","小":"小鸟","同":"同学","北":"北京","定":"一定","开":"开心","产":"生产","前":"前面","其":"其他","军":"军人","还":"还有","然":"当然","起":"起床","种":"种花","所":"所以","如":"如果","现":"现在","理":"理发","机":"手机","体":"体育","表":"手表","力":"力气","好":"好吃","外":"外面","与":"参与","文":"中文","当":"当然","两":"两个","实":"其实","重":"重要","新":"新年","三":"三个","么":"什么","只":"只有","山":"山上","水":"喝水","关":"关门","明":"明天","从":"从前","化":"文化","平":"平安","建":"建立","又":"又来","制":"制作","南":"南方","内":"内心","西":"东西","没":"没有","此":"因此","将":"将来","员":"队员","名":"名字","手":"小手","最":"最好","东":"东方","头":"头发","者":"作者","月":"月亮","间":"房间","无":"无论","安":"安静","看":"看书","见":"再见","各":"各位","城":"城市","十":"十个","相":"相信","但":"但是","已":"已经","些":"一些","正":"正在","口":"口水","通":"通过","想":"想要","度":"温度","加":"加油","第":"第一","她":"她们","合":"合作","院":"医院","物":"动物","性":"性格","战":"战争","由":"自由","位":"座位","常":"常常","点":"一点","海":"大海","意":"意思","场":"操场","武":"武术","使":"天使","次":"一次","二":"二月","向":"向前","治":"治病","因":"因为","立":"站立","数":"数学","样":"一样","身":"身体","情":"心情","入":"进入","原":"原来","问":"问题","把":"把手","路":"马路","被":"被子","并":"并且","利":"顺利","石":"石头","老":"老师","教":"教室","万":"一万","知":"知道","级":"年级","量":"数量","任":"任务","江":"长江","及":"来得及","应":"应该","省":"省钱","资":"资料","委":"委屈","务":"家务","元":"元旦","美":"美丽","特":"特别","期":"星期","世":"世界","湖":"湖水","回":"回家","系":"关系","比":"比赛","气":"生气","汉":"汉字","总":"总是","展":"展开","电":"电视","科":"科学","金":"金色","先":"先生","声":"声音","提":"提问","品":"作品","设":"设计","或":"或者","义":"意义","王":"国王","社":"社会","很":"很好","统":"统一","处":"到处","四":"四个","首":"首都","共":"一共","马":"马上","形":"形状","己":"自己","儿":"儿子","司":"公司","太":"太阳","目":"题目","基":"基本","领":"领导","队":"排队","直":"一直","计":"计算","别":"别人","女":"女儿","权":"权利","话":"电话","少":"多少","流":"流水","命":"生命","至":"至少","报":"报纸","米":"大米","给":"给你","打":"打开","变":"变化","果":"水果","书":"书包","清":"清楚","活":"生活","几":"几个","州":"广州","华":"中华","解":"解开","议":"会议","更":"更好","称":"称赞","程":"过程","今":"今天","决":"决定","张":"一张","导":"导游","术":"美术","府":"政府","才":"刚才","保":"保护","交":"交朋友","放":"放学","管":"管理","结":"结果","师":"老师","便":"方便","走":"走路","达":"到达","族":"民族","反":"反对","再":"再见","题":"题目","色":"颜色","五":"五个","京":"北京","河":"小河","接":"接人","条":"一条","规":"规定","式":"方式","县":"县城","白":"白色","它":"它们","改":"改变","风":"大风","光":"阳光","运":"运动","信":"写信","受":"难受","什":"什么","组":"小组","听":"听话","布":"布置","百":"一百","济":"经济","党":"党员","指":"手指","论":"讨论","强":"强大","做":"做饭","取":"取名","技":"技术","黄":"黄色","神":"神奇","选":"选择","记":"记住","斯":"俄罗斯","真":"真的","却":"却是","职":"职业","号":"号码","界":"世界","件":"一件","花":"花朵","类":"人类","何":"如何","眼":"眼睛","兵":"士兵","传":"传说","带":"带来","空":"天空","干":"干净","农":"农民","边":"旁边","据":"根据","集":"集合","联":"联系","古":"古代","广":"广场","完":"完成","质":"质量","阳":"太阳","难":"难过","增":"增加","历":"历史","史":"历史","专":"专心","官":"官员","每":"每天","住":"住在","商":"商店","即":"立即","步":"跑步","认":"认识","车":"汽车","台":"台风","林":"森林","必":"必须","死":"死去","游":"游泳","举":"举手","线":"毛线","言":"语言","皇":"皇帝","土":"土地","团":"团圆","收":"收到","考":"考试","求":"要求","德":"道德","叫":"叫做","近":"附近","备":"准备","研":"研究","争":"争吵","非":"非常","具":"玩具","李":"李子","众":"大众","连":"连接","调":"调皮","感":"感谢","转":"转身","笑":"笑话","革":"皮革","该":"应该","持":"坚持","始":"开始","英":"英语","克":"巧克力","士":"战士","尔":"偶尔","让":"让开","拉":"拉手","思":"思考","根":"树根","格":"格子","造":"造句","较":"比较","际":"国际","亲":"亲人","单":"简单","朝":"朝阳","红":"红色","型":"大型","价":"价钱","校":"学校","约":"约会","器":"乐器","字":"写字","段":"一段","周":"周末","亚":"亚洲","深":"深海","候":"时候","则":"规则","功":"功课","属":"属相","积":"积木","快":"快乐","图":"图画","火":"火车","千":"一千","准":"准备","究":"研究","往":"往前","极":"北极","育":"体育","装":"服装","许":"也许","参":"参加","半":"一半","令":"命令","吃":"好吃","观":"参观","鱼":"小鱼","精":"精彩","办":"办法","像":"好像","帝":"皇帝","八":"八月","复":"复习","影":"电影","告":"告诉","远":"远方","群":"一群","包":"面包","整":"整齐","构":"构成","料":"饮料","随":"随便","划":"划船","算":"算数","象":"大象","容":"容易","示":"表示","投":"投篮","势":"手势","热":"热水","值":"值日","夫":"大夫","网":"上网","望":"希望","源":"水源","息":"休息","语":"语文","股":"屁股","铁":"地铁","断":"断开","派":"派对","速":"速度","怎":"怎么","需":"需要","片":"照片","爱":"爱心","律":"规律","纪":"纪念","支":"一支","早":"早上","况":"情况","病":"生病","境":"环境","证":"证明","编":"编故事","越":"越来越","局":"邮局","推":"推开","满":"满意","且":"而且","列":"列车","觉":"睡觉","服":"衣服","双":"一双","未":"未来","居":"邻居","除":"除了","乐":"快乐","企":"企鹅","引":"引导","标":"标点","确":"正确","织":"织毛衣","初":"初中","青":"青蛙","志":"志愿","率":"效率","项":"项目","飞":"飞机","球":"足球","节":"节日","察":"警察","龙":"恐龙","响":"响亮","药":"吃药","站":"车站","施":"施工","均":"平均","消":"消息","客":"客人","失":"失去","轻":"轻松","存":"存钱","低":"低头","甚":"甚至","般":"一般","击":"打击","曾":"曾经","防":"防火","请":"请问","离":"离开","落":"落下","显":"显示","罗":"罗马","营":"营养","足":"足球","素":"吃素","视":"电视","护":"护士","副":"副班长","食":"食物","创":"创造","余":"多余","照":"拍照","兴":"高兴","占":"占位","巴":"嘴巴","虽":"虽然","洲":"非洲","村":"农村","费":"学费","易":"容易","试":"考试","星":"星星","木":"木头","黑":"黑色","左":"左边","宝":"宝贝","置":"位置","跟":"跟着","央":"中央","识":"认识","维":"维修","采":"采花","六":"六个","底":"底下","宫":"宫殿","房":"房子","音":"音乐","环":"环保","案":"答案","批":"批评","切":"切菜","斗":"战斗","富":"丰富","乡":"家乡","另":"另外","倒":"倒水","若":"若是","按":"按时","查":"检查","故":"故事","突":"突然","责":"负责","严":"严格","桥":"大桥","模":"模样","仅":"不仅","胜":"胜利","杀":"杀虫","围":"周围","席":"主席","态":"态度","破":"破了","承":"承认","招":"招手","杨":"杨树","负":"负责","层":"楼层","须":"必须","父":"父亲","供":"提供","续":"继续","状":"形状","域":"区域","似":"好似","依":"依靠","银":"银行","范":"范围","修":"修理","找":"找到","九":"九个","致":"一致","密":"秘密","终":"终于","血":"流血","旅":"旅游","钱":"零钱","赛":"比赛","独":"独自","细":"仔细","效":"效果","玉":"玉米","冲":"冲浪","获":"获奖","习":"学习","医":"医生","演":"表演","毛":"毛巾","尽":"尽力","脸":"洗脸","弹":"弹琴","楼":"楼梯","艺":"艺术","航":"航天","陆":"大陆","右":"右边","协":"协助","七":"七个","攻":"进攻","镇":"小镇","检":"检查","写":"写字","苏":"苏州","宗":"祖宗","章":"文章","注":"注意","阿":"阿姨","抗":"抵抗","弟":"弟弟","坐":"坐下","验":"经验","封":"信封","紧":"紧张","劳":"劳动","户":"窗户","优":"优秀","财":"财富","养":"养花","适":"合适","陈":"陈旧","喜":"喜欢","卫":"卫生","排":"排队","射":"射门","哥":"哥哥","油":"加油","刻":"时刻","留":"留下","急":"着急","降":"下降","念":"想念","云":"白云","微":"微笑","伤":"受伤","例":"例子","景":"风景","拿":"拿走","绝":"绝对","阶":"台阶","座":"座位","刘":"刘海","刚":"刚才","害":"害怕","印":"印象","亿":"一亿","沙":"沙子","母":"母亲","酒":"酒杯","助":"帮助","闻":"新闻","超":"超市","审":"审查","待":"等待","压":"压力","升":"升旗","送":"送给","监":"监考","策":"策划","略":"省略","限":"有限","竟":"竟然","香":"香蕉","配":"配合","藏":"捉迷藏","敌":"敌人","呢":"你呢","差":"差不多","仍":"仍然","兰":"兰花","温":"温暖","园":"花园","树":"大树","征":"长征","善":"善良","波":"波浪","哪":"哪里","词":"词语","岛":"小岛","止":"停止","预":"预习","怕":"害怕","皮":"皮球","执":"执行","味":"味道","份":"一份","角":"角落","草":"小草","男":"男孩","普":"普通话","答":"回答","益":"有益","谁":"谁的","船":"小船","惊":"吃惊","核":"果核","街":"街道","夏":"夏天","宣":"宣传","掌":"手掌","田":"田地","久":"很久","著":"著名","画":"画画","辑":"编辑","奇":"奇怪","尼":"尼龙","剑":"宝剑","吧":"好吧","谈":"谈话","背":"背包","免":"免费","孩":"孩子","礼":"礼物","材":"材料","愿":"愿意","洋":"海洋","春":"春天","架":"书架","筑":"建筑","括":"包括","晚":"晚上","乱":"乱跑","乎":"几乎","讲":"讲故事","尚":"时尚","良":"善良","友":"朋友","临":"来临","激":"激动","刀":"小刀","夜":"夜晚","室":"教室","既":"既然","敢":"勇敢","邦":"联邦","挥":"挥手","昌":"昌盛","板":"黑板","胡":"胡子","欧":"欧洲","福":"幸福","港":"香港","叶":"树叶","简":"简单","苦":"辛苦","担":"担心","句":"句子","岁":"几岁","荆":"荆棘","贵":"很贵","娘":"姑娘","守":"守门","辖":"管辖","威":"威风","宜":"便宜","衣":"衣服","帮":"帮忙","块":"一块","堂":"食堂","额":"额头","错":"错误","剧":"电视剧","充":"充电","欢":"欢迎","够":"足够","孙":"孙子","班":"班级","呼":"呼吸","阵":"一阵","销":"销售","坚":"坚强","练":"练习","脚":"小脚","退":"后退","读":"读书","测":"测试","吴":"姓吴","希":"希望","宁":"宁静","换":"换衣服","版":"版本","异":"异样","某":"某天","顾":"照顾","曲":"歌曲","楚":"清楚","典":"字典","朱":"朱红","毒":"毒蛇","菜":"蔬菜","判":"判断","救":"救命","宋":"宋朝","茶":"喝茶","洪":"洪水","含":"含着","顺":"顺利","啊":"好啊","鲜":"新鲜","败":"失败","货":"货车","矿":"矿泉水","端":"端午","兄":"兄弟","归":"回归","冷":"冷水","忙":"很忙","买":"买东西","险":"危险","康":"健康","评":"评分","肉":"吃肉","吗":"好吗","厂":"工厂","永":"永远","哈":"哈哈","沉":"沉默","散":"散步","遗":"遗憾","停":"停车","笔":"铅笔","假":"放假","输":"输了","牛":"牛奶","洞":"山洞","松":"松树","渐":"渐渐","顶":"山顶","训":"训练","录":"录音","否":"是否","述":"讲述","毕":"毕业","督":"监督","控":"控制","丰":"丰收","献":"贡献","姑":"姑姑","忽":"忽然","爷":"爷爷","互":"互相","亮":"月亮","纳":"接纳","襄":"襄阳","登":"登山","咱":"咱们","钟":"钟表","伯":"伯伯","臣":"大臣","雄":"英雄","季":"季节","脑":"电脑","介":"介绍","鄂":"鄂州","召":"号召","饭":"吃饭","暗":"黑暗","扩":"扩大","祖":"祖国","齐":"整齐","短":"短裤","烈":"热烈","赶":"赶快","牌":"牌子","恩":"感恩","诉":"告诉","移":"移动","诗":"古诗","础":"基础","露":"露水","届":"一届","蒙":"蒙古","静":"安静","喝":"喝水","盘":"盘子","卖":"卖东西","植":"植物","授":"教授","伊":"伊朗","湾":"海湾","博":"博物馆","痛":"头痛","减":"减少","穿":"穿衣服","逐":"逐渐","秘":"秘密","庭":"家庭","陵":"丘陵","固":"固定","禁":"禁止","票":"车票","灵":"机灵","杂":"杂志","姓":"姓名","泽":"沼泽","吸":"吸管","侧":"侧面","庆":"国庆","妈":"妈妈","遇":"遇见","追":"追赶","甲":"指甲","馆":"图书馆","补":"补课","唐":"唐朝","炮":"鞭炮","沿":"沿着","殿":"宫殿","刺":"刺猬","怪":"奇怪","彩":"彩虹","俄":"俄罗斯","旧":"旧书","警":"警察","索":"绳索","岸":"河岸","轮":"轮子","妇":"妇女","载":"下载","靠":"靠近","附":"附近","毫":"毫米","怀":"怀里","软":"柔软","骨":"骨头","探":"探险","雷":"打雷","旁":"旁边","罪":"受罪","枪":"水枪","牙":"牙齿","迎":"欢迎","序":"顺序","慢":"慢慢","盛":"茂盛","雨":"下雨","墙":"墙壁","恶":"恶心","谷":"山谷","顿":"一顿","危":"危险","稳":"稳定","熟":"熟悉","继":"继续"};
+const SENTENCES = ["我是学生。", "我有一个哥哥。", "我家有四个人。", "今天天气很好。", "我爱我的家。", "妈妈在家做饭。", "爸爸去上班了。", "我们一起去公园。", "小猫在门口。", "小狗跑得很快。", "我喜欢吃水果。", "你叫什么名字？", "你今年几岁？", "我今年十岁。", "他是我的好朋友。", "她是我的老师。", "老师在教室里。", "我们在学校学中文。", "明天是星期六。", "今天是我的生日。", "我想喝水。", "我不想去。", "你在做什么？", "我在看书。", "外面下雨了。", "天上有白云。", "太阳出来了。", "月亮很亮。", "我早上七点起床。", "我晚上九点睡觉。", "我每天都去上学。", "我坐车去学校。", "我们一起吃饭吧。", "这个很好吃。", "那个太大了。", "这是我的书包。", "那是谁的笔？", "我会写这个字。", "我认识这个字。", "我们去哪里玩？", "我想去海边。", "山上有很多树。", "河里有小鱼。", "花园里有很多花。", "我喜欢红色。", "天空是蓝色的。", "我有两个本子。", "他有三本书。", "我家住在城里。", "我们是中国人。", "他们是好朋友。", "哥哥比我高。", "弟弟比我小。", "妹妹很可爱。", "姐姐会唱歌。", "爷爷在看电视。", "奶奶在买菜。", "我喜欢踢足球。", "你会游泳吗？", "我们去跑步吧。", "下课了，我们去玩。", "上课了，请坐好。", "请你帮我一下。", "谢谢你！", "对不起，我来晚了。", "没关系。", "再见，明天见！", "我很高兴。", "他有一点难过。", "这个问题很难。", "这个字很简单。", "我知道了。", "我不知道。", "你说得对。", "我们一起学习。", "我每天读书。", "我喜欢这本书。", "这个故事很有意思。", "他笑了。", "小鸟在树上。", "小鸟会飞。", "我有一只小猫。", "大象的鼻子很长。", "春天来了。", "夏天很热。", "冬天很冷。", "风很大。", "我穿上衣服。", "我们去买东西。", "这个多少钱？", "太贵了！", "我想吃面条。", "我们去吃米饭。", "我喝牛奶。", "早上好！", "晚上好！", "你好吗？", "我很好。", "他在家里。", "我们在外面。", "请你说中文。", "我会说中文。", "我会写自己的名字。", "我们去图书馆。", "我们去看电影。", "他是医生。", "她是护士。", "爸爸开车。", "妈妈坐火车去北京。", "我坐飞机去中国。", "我的家在越南。", "我们家有一个大房子。", "我的房间很小。", "桌子上有一本书。", "书包里有三支笔。", "我有很多朋友。", "老师说得很好。", "我们要好好学习。", "每天都要读书。", "今天的作业不多。", "我做完作业了。", "我们去公园玩吧。", "公园里有很多人。", "他跑到前面去了。", "我走在后面。", "左边是学校。", "右边是医院。", "我家旁边有一个商店。", "这里离学校很近。", "那里很远。", "我想回家。", "我们回家吧。", "天黑了。", "明天会下雨吗？", "今天不上学。", "我们放假了。", "我和妈妈一起去。", "我给你一个苹果。", "你要不要？", "我要这个。", "我们都喜欢他。", "他们都是学生。", "我会骑车。", "小鱼在水里游。", "小马在山上跑。", "我有一个好主意。", "你真棒！", "我们一起加油！", "他说的话很有意思。", "这是我画的画。", "这里真美。", "我爱我的老师。", "我的中文越来越好。"];
+
+/* ===== 设置：老师填一次 ===== */
+const CONFIG = {
+  sync: "https://script.google.com/macros/s/AKfycbyAY_AtxQsjRK5N3fwBmXYt41XgaJeKqhwf1nMkx7VrPdhGs9aiMgkE5Ed52d8_A0c/exec", // Apps Script 网页应用网址（…/exec）
+  newPerDay: 3,      // 每组几个新字（老师录入的优先，不够就按常用字表往下补）
+  newMaxPerDay: 9,   // 一天最多几个新字（多做几组也不超过）
+  sentencesPerDay: 2,// 每天读几个句子
+  itemsPerDay: 12    // 每组几题；每天最少做一组
+};
+
+/* ===== 小工具 ===== */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, "0");
+const dayStr = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const today = () => dayStr(new Date());
+const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return dayStr(d); };
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const isHan = c => /[一-鿿]/.test(c);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ===== 朗读：只用普通话语音（不用粤语、港台语音），和 TNIS 学习地图同一个规则 ===== */
+const RANK = [/xiaoxiao|xiaoyi|yunxi|natural|online/i, /google.*(普通话|mandarin|chinese)|google/i, /lili|yu-?shu|tingting|ting-ting|binbin|premium|enhanced|增强/i, /huihui|kangkang|yaoyao/i];
+function bestVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const vs = speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/(HK|TW|yue|Hant|Cantonese|粤|Sinji)/i.test(v.lang + v.name));
+  const score = v => { const i = RANK.findIndex(r => r.test(v.name)); return (i < 0 ? 9 : i) + (/CN|Hans/i.test(v.lang) ? 0 : 0.5); };
+  return vs.sort((a, b) => score(a) - score(b))[0] || null;
+}
+if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => voiceNote(); }
+function voiceNote() {
+  const n = document.getElementById("voiceNote"); if (!n) return;
+  const v = bestVoice();
+  n.textContent = v ? "🔊 朗读：" + v.name : "🔊 这台设备还没有普通话语音：iPad 设置 → 辅助功能 → 朗读内容 → 声音 → 中文 → 下载一个普通话声音（如 Tingting 或 Lili）。";
+}
+function say(text, rate) {
+  if (!("speechSynthesis" in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = bestVoice();
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "zh-CN";
+  u.rate = rate || 0.8;
+  speechSynthesis.speak(u);
+}
+
+/* ===== 状态 =====
+  S.chars[字] = { w: 词语, s: "seen"|"once"|"known", ok: [第一次就答对的日期], x: 答错次数, due: 下次复习, seen: 第一次见 }
+  S.log[日期] = { book, min, newN, revN, firstOk, sentN, done, secs }
+  S.sent[句子] = 最近一次读的日期
+*/
+let CODE = store.get("lxf_code", "");
+let NAME = store.get("lxf_name", "");
+let S = null;
+let NEW = [];          // 老师录入的新字 [{c,w,book,date}]
+let P = null;          // 今天这一组练习
+
+const ladder = [1, 2, 4, 7, 14, 30];
+const wordOf = c => (S.chars[c] && S.chars[c].w) || WORDS[c] || "";
+function statusOf(ch) {
+  const days = new Set(ch.ok || []).size;
+  return days >= 2 ? "known" : days === 1 ? "once" : "seen";
+}
+const knownCount = () => Object.values(S.chars).filter(c => c.s === "known").length;
+function todayLog() { const t = today(); S.log[t] = S.log[t] || {}; return S.log[t]; }
+const didSomething = l => l && (l.done || l.book || l.newN || l.revN || l.sentN);
+function streak() {
+  let n = 0, d = today();
+  if (!didSomething(S.log[d])) d = addDays(d, -1);
+  while (didSomething(S.log[d])) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+/* ===== 组一组练习 ===== */
+function pickNew(n) {
+  const t = today(), out = [];
+  NEW.forEach(x => { if (out.length < n && !S.chars[x.c] && (!x.date || x.date <= t) && !out.some(o => o.c === x.c)) out.push({ c: x.c, w: x.w || WORDS[x.c] || "", book: x.book || "" }); });
+  for (const c of ORDER) { if (out.length >= n) break; if (!S.chars[c] && !out.some(o => o.c === c)) out.push({ c, w: WORDS[c] || "", book: "常用字" }); }
+  return out;
+}
+function pickDue(n, skip) {
+  const t = today(), rank = { seen: 0, once: 1, known: 2 };
+  return Object.entries(S.chars)
+    .filter(([c, v]) => v.due && v.due <= t && v.lastDay !== t && !skip.includes(c))
+    .sort((a, b) => (a[1].due === b[1].due ? rank[a[1].s] - rank[b[1].s] : a[1].due < b[1].due ? -1 : 1))
+    .slice(0, n).map(([c]) => c);
+}
+// 多做的时候：没有到期的字，就提前复习还没「认识」的字（今天已经做过的不再出）
+function pickEarly(n, skip) {
+  const t = today(), rank = { seen: 0, once: 1, known: 2 };
+  return Object.entries(S.chars)
+    .filter(([c, v]) => v.lastDay !== t && !skip.includes(c) && v.s !== "known")
+    .sort((a, b) => rank[a[1].s] - rank[b[1].s] || (a[1].due < b[1].due ? -1 : 1))
+    .slice(0, n).map(([c]) => c);
+}
+function pickSentences(n, extra) {
+  const t = today(), recent = addDays(t, -7), sent = S.sent || {};
+  const has = c => S.chars[c] || extra.includes(c);
+  const score = s => {
+    const hs = s.split("").filter(isHan);
+    const unknown = hs.filter(c => !has(c)).length;
+    const known = hs.filter(c => S.chars[c] && S.chars[c].s === "known").length;
+    return { s, unknown, share: known / hs.length, fit: (known / hs.length) * Math.min(hs.length, 10) };
+  };
+  return shuffle(SENTENCES).filter(s => !(sent[s] && sent[s] >= recent)).map(score)
+    .filter(o => o.unknown === 0).sort((a, b) => b.fit - a.fit).slice(0, n).map(o => o.s);
+}
+function buildSet() {
+  const l = todayLog();
+  const room = Math.max(0, CONFIG.newMaxPerDay - (l.newN || 0));
+  const news = pickNew(Math.min(CONFIG.newPerDay, room));
+  const sents = pickSentences(CONFIG.sentencesPerDay, news.map(x => x.c));
+  const nRev = Math.max(CONFIG.itemsPerDay - news.length - sents.length, 6);
+  const skip = news.map(x => x.c);
+  let due = pickDue(nRev, skip);
+  if (due.length < nRev) due = due.concat(pickEarly(nRev - due.length, skip.concat(due)));
+  const items = news.map(x => ({ t: "new", ...x }))
+    .concat(shuffle(due).map(c => ({ t: "rev", c })))
+    .concat(sents.map(s => ({ t: "sent", s })));
+  return { items, i: 0, firstOk: 0, revN: 0, extra: !!l.done };
+}
+
+/* ===== 同步 ===== */
+async function api(payload, tries) {
+  if (!CONFIG.sync) throw new Error("no sync");
+  tries = tries || 0;
+  let j;
+  try {
+    const r = await fetch(CONFIG.sync, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
+    j = JSON.parse(await r.text());
+  } catch (e) {
+    if (tries < 1) { await new Promise(r => setTimeout(r, 1500)); return api(payload, tries + 1); } // 偶尔不稳：等一下再试一次
+    throw e;
+  }
+  if (!j.ok) throw new Error(j.error || "error");
+  return j;
+}
+let saveTimer = null;
+function save() {
+  S.updatedAt = new Date().toISOString();
+  store.set("lxf_state_" + CODE, S);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushNow, 800);
+}
+async function pushNow() {
+  if (!CONFIG.sync) { note("（还没连接老师的表格，进度先存在这台设备上）"); return; }
+  try { note("保存中…"); await api({ action: "save", code: CODE, day: today(), state: S, summary: summary() }); note("✓ 已保存"); }
+  catch (e) { note("没连上网络，进度先存在这台设备上，下次会自动补上"); }
+}
+function note(t) { const n = $("#syncNote"); if (n) n.textContent = t; }
+function summary() {
+  const all = Object.values(S.chars), l = S.log[today()] || {};
+  return {
+    known: all.filter(c => c.s === "known").length, once: all.filter(c => c.s === "once").length,
+    seen: all.filter(c => c.s === "seen").length, streak: streak(), book: l.book || "", readMin: l.min || "",
+    newN: l.newN || 0, revN: l.revN || 0, firstOk: l.firstOk || 0, sentN: l.sentN || 0, done: !!l.done, sets: l.sets || 0, secs: l.secs || 0
+  };
+}
+
+/* ===== 页面 ===== */
+function show(id) {
+  $$("section").forEach(s => s.classList.add("hidden"));
+  $("#v-" + id).classList.remove("hidden");
+  window.scrollTo(0, 0);
+  if (id === "home") renderHome();
+}
+$$("[data-back]").forEach(b => b.onclick = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); show("home"); });
+$$(".tabs button").forEach(b => b.onclick = () => {
+  $$(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  $("#tab-today").classList.toggle("hidden", b.dataset.tab !== "today");
+  $("#tab-wall").classList.toggle("hidden", b.dataset.tab !== "wall");
+  if (b.dataset.tab === "wall") renderWall();
+});
+function renderWho() {
+  $("#who").innerHTML = CODE ? `${NAME || CODE}<br><button id="logout">换一个人</button>` : "";
+  const lo = $("#logout");
+  if (lo) lo.onclick = () => { if (confirm("要换一个学员吗？")) { store.set("lxf_code", ""); CODE = ""; S = null; renderWho(); show("login"); } };
+}
+function renderHome() {
+  const l = S.log[today()] || {};
+  $("#sKnown").textContent = knownCount();
+  $("#sStreak").textContent = streak();
+  $("#sTotal").textContent = Object.keys(S.chars).length;
+  const going = P && P.day === today() && P.i > 0 && P.i < P.items.length;
+  if (l.done) {
+    $("#pTitle").textContent = `今天完成了 ✓  已做 ${l.sets || 1} 组`;
+    $("#pHint").textContent = `新字 ${l.newN || 0} 个 · 复习 ${l.revN || 0} 个（第一次就对 ${l.firstOk || 0} 个）· 读了 ${l.sentN || 0} 句。还想学？可以继续！`;
+    $("#startBtn").textContent = going ? "接着做这一组 ▶" : "继续练习一组 ▶";
+  } else {
+    $("#pTitle").textContent = going ? "接着做今天的练习" : "今日练习";
+    $("#pHint").textContent = "每天最少一组：12 题，约 8 分钟";
+    $("#startBtn").textContent = going ? "继续 ▶" : "开始 ▶";
+  }
+  $("#stRead").textContent = l.book ? `✓ 《${l.book}》 ${l.min || ""}` : "今天读了什么书？";
+  $$(".steps .step")[0].classList.toggle("done", !!l.book);
+  voiceNote();
+}
+function renderWall() {
+  const order = { known: 0, once: 1, seen: 2 };
+  const list = Object.entries(S.chars).sort((a, b) => order[a[1].s] - order[b[1].s]);
+  $("#wall").innerHTML = list.map(([c, v]) => `<span class="${v.s === "known" ? "" : v.s}" data-w="${wordOf(c)}">${c}</span>`).join("") || '<p class="hint">还没有字。</p>';
+  $$("#wall span").forEach(sp => sp.onclick = () => say(sp.dataset.w || sp.textContent));
+}
+
+/* ===== 读书打卡（选做） ===== */
+let pickBook = "", pickMin = "";
+$$(".steps .step")[0].onclick = () => {
+  const l = todayLog(); pickBook = l.book || ""; pickMin = l.min || "";
+  const books = (S.books || []).slice(-6).reverse();
+  $("#bookChips").innerHTML = books.map(b => `<button class="chip ${b === pickBook ? "on" : ""}">${b}</button>`).join("");
+  $$("#bookChips .chip").forEach(c => c.onclick = () => { pickBook = c.textContent; $("#bookIn").value = ""; $$("#bookChips .chip").forEach(x => x.classList.toggle("on", x === c)); });
+  $("#bookIn").value = "";
+  $("#bookIn").oninput = () => { if ($("#bookIn").value.trim()) { pickBook = ""; $$("#bookChips .chip").forEach(x => x.classList.remove("on")); } };
+  const mins = ["5 分钟", "10 分钟", "15 分钟", "20 分钟以上"];
+  $("#minChips").innerHTML = mins.map(m => `<button class="chip ${m === pickMin ? "on" : ""}">${m}</button>`).join("");
+  $$("#minChips .chip").forEach(c => c.onclick = () => { pickMin = c.textContent; $$("#minChips .chip").forEach(x => x.classList.toggle("on", x === c)); });
+  $("#readErr").textContent = "";
+  show("read");
+};
+$("#readSave").onclick = () => {
+  const book = ($("#bookIn").value.trim() || pickBook).replace(/[《》]/g, "");
+  if (!book) { $("#readErr").textContent = "请选一本书，或写上书名。"; return; }
+  if (!pickMin) { $("#readErr").textContent = "请选读了多久。"; return; }
+  const l = todayLog(); l.book = book; l.min = pickMin;
+  S.books = (S.books || []).filter(b => b !== book).concat(book);
+  save(); show("home");
+};
+
+/* ===== 今日练习 ===== */
+$("#startBtn").onclick = startSet;
+function startSet() {
+  if (!P || P.day !== today() || P.i >= P.items.length) { P = buildSet(); P.day = today(); }
+  if (!P.items.length) { finish("今天没有题目了", "你已经把能练的都练完了，明天再来！", false); return; }
+  show("practice"); renderItem();
+}
+
+function renderItem() {
+  const it = P.items[P.i];
+  $("#pBar").style.width = (P.i / P.items.length * 100) + "%";
+  $("#qFb").textContent = ""; $("#qFb").className = "feedback";
+  P.answered = false;
+  if (it.t === "new") return renderNew(it);
+  if (it.t === "sent") return renderSent(it);
+  const w = wordOf(it.c);
+  if (w.length >= 2 && w.includes(it.c)) renderListen(it.c, w); else renderLook(it.c);
+}
+function hl(word, ch) { return word.split("").map(x => x === ch ? `<em>${x}</em>` : x).join(""); }
+function buttons(html) { $("#qBtns").innerHTML = html; return $$("#qBtns .btn"); }
+
+// 新字：看字读
+function renderNew(it) {
+  $("#qHint").innerHTML = '<span class="tag">新字</span><br>大声读出这个字和词语，可以点 🔊 听一听。';
+  $("#qBody").innerHTML = `<div class="big">${it.c}</div><div class="word">${hl(it.w, it.c)}</div><div class="speak"><button aria-label="听一听">🔊</button></div>`;
+  $("#qBody .speak button").onclick = () => say(it.w || it.c);
+  const [no, yes] = buttons('<div class="row"><button class="btn alt">还不会</button><button class="btn green">我会读 ✓</button></div>');
+  const mark = can => {
+    const t = today();
+    S.chars[it.c] = { w: it.w || "", s: "seen", ok: [], x: can ? 0 : 1, due: addDays(t, 1), seen: t, lastDay: t };
+    const l = todayLog(); l.newN = (l.newN || 0) + 1;
+    save(); next();
+  };
+  no.onclick = () => mark(false); yes.onclick = () => mark(true);
+}
+
+// 复习：听音选字
+function distractors(target, word) {
+  const avoid = c => c === target || word.includes(c);
+  const pool = Object.keys(S.chars).filter(c => !avoid(c));
+  const extra = ORDER.slice(0, 300).split("").filter(c => !avoid(c));
+  return shuffle(pool).concat(shuffle(extra)).filter((c, i, a) => a.indexOf(c) === i).slice(0, 3);
+}
+function renderListen(c, w) {
+  $("#qHint").innerHTML = '<span class="tag">复习</span><br>听一听，选出缺的那个字。';
+  $("#qBody").innerHTML = `<div class="speak"><button aria-label="再听一次">🔊</button></div>
+    <div class="word">${w.split("").map(x => x === c ? '<span class="blank">字</span>' : x).join("")}</div>
+    <div class="opts">${shuffle([c].concat(distractors(c, w))).map(o => `<button class="opt">${o}</button>`).join("")}</div>`;
+  $("#qBody .speak button").onclick = () => say(w);
+  setTimeout(() => say(w), 250);
+  const nb = buttons('<button class="btn wide hidden">下一个</button>')[0];
+  nb.onclick = next;
+  $$("#qBody .opt").forEach(b => b.onclick = () => {
+    if (P.answered) return;
+    const right = b.textContent === c;
+    record(c, right);
+    $$("#qBody .opt").forEach(x => { if (x.textContent === c) x.classList.add("right"); });
+    if (!right) { b.classList.add("wrong"); say(w); }
+    $("#qFb").textContent = right ? "对了！" : `是「${c}」—— ${w}`;
+    $("#qFb").className = "feedback " + (right ? "ok" : "no");
+    nb.classList.remove("hidden");
+  });
+}
+// 复习：没有词语的字，看字读
+function renderLook(c) {
+  $("#qHint").innerHTML = '<span class="tag">复习</span><br>大声读出这个字，再点按钮。';
+  $("#qBody").innerHTML = `<div class="big" style="font-size:min(30vw,150px)">${c}</div>`;
+  const [no, yes] = buttons('<div class="row"><button class="btn alt">还不会</button><button class="btn green">我会读 ✓</button></div>');
+  no.onclick = () => { record(c, false); next(); };
+  yes.onclick = () => { record(c, true); next(); };
+}
+function record(c, right) {
+  if (P.answered) return;
+  P.answered = true;
+  const v = S.chars[c], t = today(), l = todayLog();
+  v.lastDay = t; l.revN = (l.revN || 0) + 1; P.revN++;
+  if (right) {
+    v.ok = (v.ok || []).filter(d => d !== t).concat(t);
+    P.firstOk++; l.firstOk = (l.firstOk || 0) + 1;
+    v.due = addDays(t, ladder[Math.min(new Set(v.ok).size, ladder.length - 1)]);
+  } else {
+    v.x = (v.x || 0) + 1;
+    v.ok = v.s === "known" ? (v.ok || []).slice(-1) : [];
+    v.due = addDays(t, 1);
+  }
+  v.s = statusOf(v);
+  save();
+}
+
+// 读句子
+function renderSent(it) {
+  $("#qHint").innerHTML = '<span class="tag">读句子</span><br>先自己大声读一遍，再点 🔊 听听读得对不对。';
+  const chars = it.s.split("");
+  $("#qBody").innerHTML = `<div class="sent">${chars.map((c, i) => `<span class="${isHan(c) ? "h" : ""}" data-i="${i}">${c}</span>`).join("")}</div>
+    <div class="speak"><button aria-label="听一听">🔊</button></div>`;
+  $("#qBody .speak button").onclick = () => say(it.s, 0.75);
+  const done = () => {
+    const l = todayLog(); l.sentN = (l.sentN || 0) + 1;
+    S.sent = S.sent || {}; S.sent[it.s] = today();
+    save(); next();
+  };
+  const [no, yes] = buttons('<div class="row"><button class="btn alt">有字不会</button><button class="btn green">读顺了 ✓</button></div>');
+  yes.onclick = done;
+  no.onclick = () => {
+    $("#qHint").innerHTML = '<span class="tag">读句子</span><br>点一下不会读的字（可以点好几个），再点「好了」。';
+    $("#qBody .sent").classList.add("pick");
+    $$("#qBody .sent span.h").forEach(sp => sp.onclick = () => { sp.classList.toggle("miss"); say(sp.textContent); });
+    const ok = buttons('<button class="btn wide">好了</button>')[0];
+    ok.onclick = () => {
+      const t = today();
+      $$("#qBody .sent span.miss").forEach(sp => {
+        const c = sp.textContent, v = S.chars[c];
+        if (v) { v.x = (v.x || 0) + 1; v.ok = v.s === "known" ? (v.ok || []).slice(-1) : []; v.s = statusOf(v); v.due = addDays(t, 1); }
+        else S.chars[c] = { w: WORDS[c] || "", s: "seen", ok: [], x: 1, due: addDays(t, 1), seen: t };
+      });
+      done();
+    };
+  };
+}
+
+function next() {
+  P.i++;
+  if (P.i < P.items.length) return renderItem();
+  const l = todayLog();
+  const first = !l.done;
+  l.done = true; l.sets = (l.sets || 0) + 1;
+  save(); pushNow();
+  finish(first ? "今天的最少量完成了！" : `第 ${l.sets} 组也做完了！`,
+    `这一组第一次就答对 ${P.firstOk} / ${P.revN} 个字。现在认识 ${knownCount()} 个字，已经连续 ${streak()} 天。还想学的话，可以再练一组。`, true);
+}
+function finish(title, text, more) {
+  $("#doneTitle").textContent = title; $("#doneText").textContent = text;
+  $("#moreBtn").classList.toggle("hidden", !more);
+  show("done");
+}
+$("#moreBtn").onclick = startSet;
+
+/* ===== 学习时长：页面在前台、最近一分钟内点过才计时 ===== */
+let lastAct = Date.now();
+["pointerdown", "keydown", "touchstart"].forEach(e => addEventListener(e, () => lastAct = Date.now(), { passive: true }));
+setInterval(() => {
+  if (!S || document.hidden || Date.now() - lastAct > 60000) return;
+  const l = todayLog(); l.secs = (l.secs || 0) + 15;
+  store.set("lxf_state_" + CODE, S);
+}, 15000);
+document.addEventListener("visibilitychange", () => { if (document.hidden && S && CODE) pushNow(); });
+
+/* ===== 登录 ===== */
+async function load(code) {
+  const local = store.get("lxf_state_" + code, null);
+  if (!CONFIG.sync) {
+    S = local || { chars: {}, log: {}, books: [], sent: {} };
+    NEW = store.get("lxf_new_" + code, []);
+    return { name: store.get("lxf_name", code) };
+  }
+  const j = await api({ action: "load", code, day: today() });
+  const remote = j.state;
+  S = (local && local.updatedAt && (!remote || !remote.updatedAt || local.updatedAt > remote.updatedAt)) ? local : (remote || local || {});
+  S.chars = S.chars || {}; S.log = S.log || {}; S.books = S.books || []; S.sent = S.sent || {};
+  NEW = j.newChars || [];
+  NEW.forEach(n => { const v = S.chars[n.c]; if (v && n.w) v.w = n.w; }); // 老师给的词语优先
+  store.set("lxf_new_" + code, NEW);
+  return j;
+}
+$("#loginBtn").onclick = async () => {
+  const code = $("#codeIn").value.trim().toUpperCase();
+  if (!code) return;
+  $("#loginErr").textContent = "登录中…";
+  try {
+    const j = await load(code);
+    CODE = code; NAME = j.name || code;
+    store.set("lxf_code", CODE); store.set("lxf_name", NAME);
+    $("#loginErr").textContent = "";
+    renderWho(); show("home");
+  } catch (e) {
+    $("#loginErr").textContent = /no student/.test(e.message) ? "找不到这个学员码，请问一下老师。" : "连不上，请检查网络再试一次。";
+  }
+};
+$("#codeIn").addEventListener("keydown", e => { if (e.key === "Enter") $("#loginBtn").click(); });
+
+(async function start() {
+  if (!CODE) { show("login"); return; }
+  try { const j = await load(CODE); NAME = j.name || NAME; }
+  catch (e) {
+    S = store.get("lxf_state_" + CODE, null);
+    NEW = store.get("lxf_new_" + CODE, []);
+    if (!S) { show("login"); return; }
+    setTimeout(() => note("没连上网络，进度先存在这台设备上"), 50);
+  }
+  renderWho(); show("home");
+})();
+</script>
+</body>
+</html>
