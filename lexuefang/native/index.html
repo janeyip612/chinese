@@ -75,6 +75,10 @@ input[type=text]{width:100%;font-size:18px;padding:12px 14px;border-radius:12px;
 .celebrate{font-size:56px;text-align:center;margin:6px 0}
 .err{color:var(--red);font-size:14px;margin-top:10px;min-height:20px}
 .hidden{display:none!important}
+.wall.pick span{cursor:pointer;background:#fff;border:1.5px solid var(--line);width:48px;height:48px;font-size:26px}
+.wall.pick span.on{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+.rlog{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.rlog:last-child{border-bottom:0}.rlog b{font-size:15px}.rlog span{color:var(--muted);text-align:right}
 .sent{font-size:34px;line-height:1.7;text-align:center;margin:10px 0 18px;letter-spacing:.06em}
 .sent span{cursor:default;border-radius:8px;padding:0 2px}
 .sent.pick span.h{cursor:pointer;border-bottom:2px dashed var(--line)}
@@ -145,10 +149,29 @@ input[type=text]{width:100%;font-size:18px;padding:12px 14px;border-radius:12px;
       <input type="text" id="bookIn" placeholder="新的一本书？在这里写书名" style="margin-top:10px">
       <label>读了多久</label>
       <div class="chips" id="minChips"></div>
+      <label>把今天读的内容贴在这里（选做）<br><span style="font-size:12px">电子书、网页上的故事都可以：全选 → 拷贝 → 粘贴。应用会找出书里你还没学的字。</span></label>
+      <textarea id="readText" rows="6" placeholder="在这里粘贴…" style="width:100%;font-size:16px;padding:12px;border-radius:12px;border:1.5px solid var(--line);font-family:inherit"></textarea>
+      <div class="hint" id="readStat" style="margin:6px 0 0"></div>
       <div class="err" id="readErr"></div>
       <div class="row" style="margin-top:18px">
         <button class="btn alt" data-back>返回</button>
         <button class="btn green" id="readSave">打卡 ✓</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:17px">我的阅读记录</h2>
+      <div id="readLog"></div>
+    </div>
+  </section>
+
+  <!-- 读书：挑不认识的字 -->
+  <section id="v-readpick" class="hidden">
+    <div class="card">
+      <h2 id="rpTitle">书里的生字</h2>
+      <p class="hint" id="rpHint"></p>
+      <div class="wall pick" id="rpWall"></div>
+      <div class="row" style="margin-top:18px">
+        <button class="btn green" id="rpSave">好了 ✓</button>
       </div>
     </div>
   </section>
@@ -260,6 +283,8 @@ function streak() {
 function pickNew(n) {
   const t = today(), out = [];
   NEW.forEach(x => { if (out.length < n && !S.chars[x.c] && (!x.date || x.date <= t) && !out.some(o => o.c === x.c)) out.push({ c: x.c, w: x.w || WORDS[x.c] || "", book: x.book || "" }); });
+  // 学生自己从读的书里点出来的生字，排在老师录入的后面、常用字表的前面
+  (S.rnew || []).forEach(x => { if (out.length < n && !S.chars[x.c] && !out.some(o => o.c === x.c)) out.push({ c: x.c, w: WORDS[x.c] || "", book: x.book || "" }); });
   for (const c of ORDER) { if (out.length >= n) break; if (!S.chars[c] && !out.some(o => o.c === c)) out.push({ c, w: WORDS[c] || "", book: "常用字" }); }
   return out;
 }
@@ -343,7 +368,9 @@ async function pushNow() {
   if (!CONFIG.sync) { note("（还没连接老师的表格，进度先存在这台设备上）"); return; }
   try {
     note("保存中…");
-    const j = await api({ action: "save", code: CODE, day: today(), state: S, summary: summary() });
+    const q = readQ();
+    const j = await api({ action: "save", code: CODE, day: today(), state: S, summary: summary(), reads: q });
+    if (q.length && j.readsSaved) { const sent = new Set(q.map(x => x.at)); store.set("lxf_readq_" + CODE, readQ().filter(x => !sent.has(x.at))); }
     if (j.stale && j.state) { // 别的设备有更新的进度：换成最新的
       S = j.state; S.chars = S.chars || {}; S.log = S.log || {}; S.books = S.books || []; S.sent = S.sent || {};
       store.set("lxf_state_" + CODE, S); P = null;
@@ -359,7 +386,7 @@ function summary() {
   return {
     known: all.filter(c => c.s === "known").length, once: all.filter(c => c.s === "once").length,
     seen: all.filter(c => c.s === "seen").length, streak: streak(), book: l.book || "", readMin: l.min || "",
-    newN: l.newN || 0, revN: l.revN || 0, firstOk: l.firstOk || 0, sentN: l.sentN || 0, done: !!l.done, sets: l.sets || 0, secs: l.secs || 0
+    newN: l.newN || 0, revN: l.revN || 0, firstOk: l.firstOk || 0, sentN: l.sentN || 0, done: !!l.done, sets: l.sets || 0, secs: l.secs || 0, readN: l.readN || 0
   };
 }
 
@@ -397,7 +424,7 @@ function renderHome() {
     $("#pHint").textContent = "每天最少一组：12 题，约 8 分钟";
     $("#startBtn").textContent = going ? "继续 ▶" : "开始 ▶";
   }
-  $("#stRead").textContent = l.book ? `✓ 《${l.book}》 ${l.min || ""}` : "今天读了什么书？";
+  $("#stRead").textContent = l.book ? `✓ 《${l.book}》 ${l.min || ""}${l.readN ? " · " + l.readN.toLocaleString() + " 字" : ""}` : "今天读了什么书？可以把读的内容贴进来";
   $$(".steps .step")[0].classList.toggle("done", !!l.book);
   voiceNote();
 }
@@ -408,8 +435,28 @@ function renderWall() {
   $$("#wall span").forEach(sp => sp.onclick = () => say(sp.dataset.w || sp.textContent));
 }
 
-/* ===== 读书打卡（选做） ===== */
-let pickBook = "", pickMin = "";
+/* ===== 读书打卡（选做）：可以把读的内容贴进来 =====
+  S.reads = [{ d, book, min, n:汉字数, u:不同的字, cov:学过的字占%, pick:点出来的生字 }]（最近 60 条，给学生看）
+  全文不放进进度里：先排在这台设备上（lxf_readq_学员码），保存时送到表格「阅读记录」页
+*/
+const TEXT_MAX = 150000;
+const ORDER_SET = new Set(ORDER.split(""));
+let pickBook = "", pickMin = "", RP = null;
+const readQ = () => store.get("lxf_readq_" + CODE, []);
+function analyze(text) {
+  const hs = text.split("").filter(isHan), freq = {};
+  hs.forEach(c => { freq[c] = (freq[c] || 0) + 1; });
+  const learned = hs.filter(c => S.chars[c]).length;
+  const queued = new Set((S.rnew || []).map(x => x.c));
+  const cand = Object.keys(freq).filter(c => ORDER_SET.has(c) && !S.chars[c] && !queued.has(c))
+    .sort((x, y) => freq[y] - freq[x] || ORDER.indexOf(x) - ORDER.indexOf(y)).slice(0, 30);
+  return { n: hs.length, u: Object.keys(freq).length, cov: hs.length ? Math.round(100 * learned / hs.length) : 0, cand };
+}
+function renderReadLog() {
+  const rs = (S.reads || []).slice(-10).reverse();
+  $("#readLog").innerHTML = rs.length ? rs.map(r => `<div class="rlog"><div><b>《${r.book}》</b><br>${r.d} · ${r.min || ""}</div><span>${r.n ? r.n.toLocaleString() + " 字 · 学过的字 " + r.cov + "%" : "打卡"}${r.pick ? "<br>生字：" + r.pick : ""}</span></div>`).join("")
+    : '<p class="hint">还没有记录。</p>';
+}
 $$(".steps .step")[0].onclick = () => {
   const l = todayLog(); pickBook = l.book || ""; pickMin = l.min || "";
   const books = (S.books || []).slice(-6).reverse();
@@ -420,8 +467,16 @@ $$(".steps .step")[0].onclick = () => {
   const mins = ["5 分钟", "10 分钟", "15 分钟", "20 分钟以上"];
   $("#minChips").innerHTML = mins.map(m => `<button class="chip ${m === pickMin ? "on" : ""}">${m}</button>`).join("");
   $$("#minChips .chip").forEach(c => c.onclick = () => { pickMin = c.textContent; $$("#minChips .chip").forEach(x => x.classList.toggle("on", x === c)); });
+  $("#readText").value = ""; $("#readStat").textContent = "";
   $("#readErr").textContent = "";
+  renderReadLog();
   show("read");
+};
+$("#readText").oninput = () => {
+  const t = $("#readText").value;
+  if (!t.trim()) { $("#readStat").textContent = ""; return; }
+  const a = analyze(t);
+  $("#readStat").textContent = `一共 ${a.n.toLocaleString()} 个汉字，${a.u} 个不同的字；学过的字占 ${a.cov}%` + (t.length > TEXT_MAX ? `（太长了，只存前 ${TEXT_MAX.toLocaleString()} 字）` : "");
 };
 $("#readSave").onclick = () => {
   const book = ($("#bookIn").value.trim() || pickBook).replace(/[《》]/g, "");
@@ -429,8 +484,32 @@ $("#readSave").onclick = () => {
   if (!pickMin) { $("#readErr").textContent = "请选读了多久。"; return; }
   const l = todayLog(); l.book = book; l.min = pickMin;
   S.books = (S.books || []).filter(b => b !== book).concat(book);
-  save(); show("home");
+  const text = $("#readText").value.trim().slice(0, TEXT_MAX);
+  if (!text) { save(); show("home"); return; }
+  const a = analyze(text);
+  RP = { d: today(), book, min: pickMin, text, a, on: new Set() };
+  if (!a.cand.length) return finishRead();
+  $("#rpTitle").textContent = `《${book}》里的生字`;
+  $("#rpHint").textContent = `这些常用字你还没在这里学过。点一点你不认识的字（点了会变红），它们会排进每日练习的新字里（每天新字的数量不变）。认识的不用点。`;
+  $("#rpWall").innerHTML = a.cand.map(c => `<span data-c="${c}">${c}</span>`).join("");
+  $$("#rpWall span").forEach(sp => sp.onclick = () => {
+    const c = sp.dataset.c;
+    if (RP.on.has(c)) RP.on.delete(c); else { RP.on.add(c); say(WORDS[c] || c); }
+    sp.classList.toggle("on", RP.on.has(c));
+  });
+  show("readpick");
 };
+$("#rpSave").onclick = () => finishRead();
+function finishRead() {
+  const r = RP; RP = null; if (!r) return show("home");
+  const pick = [...r.on].join(""), l = todayLog();
+  S.rnew = (S.rnew || []).concat([...r.on].map(c => ({ c, book: r.book, date: r.d })));
+  const entry = { d: r.d, book: r.book, min: r.min, n: r.a.n, u: r.a.u, cov: r.a.cov, pick };
+  S.reads = (S.reads || []).concat(entry).slice(-60);
+  l.readN = (l.readN || 0) + r.a.n;
+  store.set("lxf_readq_" + CODE, readQ().concat({ ...entry, at: new Date().toISOString(), text: r.text }));
+  save(); show("home");
+}
 
 /* ===== 今日练习 ===== */
 $("#startBtn").onclick = startSet;
@@ -624,6 +703,7 @@ $("#codeIn").addEventListener("keydown", e => { if (e.key === "Enter") $("#login
   }
   renderWho(); show("home");
 })();
+
 </script>
 </body>
 </html>
