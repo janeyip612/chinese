@@ -10,6 +10,6 @@ const SITE = {
   self: { pass: 0.8 },
   // Auto-save to Jane's own Sheet "Lexuefang Learning Map Data" (not the school's). Students sign in with a student code.
   // Paste the Apps Script web app URL (ends with /exec) here. Empty = no saving yet (progress stays on the device).
-  sync: { url: "", codes: true, extra: true },
+  sync: { url: "https://script.google.com/macros/s/AKfycbyH-qtGEimo3vvS4l4-9J60EnYRqDBWB2HorL_i7xoPQvDYQQDe8EmPpEjHvs0L4Ypt/exec", codes: true, extra: true },
   form: "",              // no Google Form
 };
