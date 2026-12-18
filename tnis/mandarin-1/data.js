@@ -577,7 +577,7 @@ const STATIONS = [
   },
   {
     // Extra HSK words not in any unit this year: Gold only (for students preparing HSK 1–2).
-    id: "h1", zone: "hb", week: 0, title: "HSK 词库", en: "More HSK words (Gold)", when: "Anytime",
+    id: "h1", zone: "hb", week: 0, title: "HSK 补充词", en: "More HSK words (Gold)", when: "Anytime",
     words: [],
     gold: [
       "边|biān|side",

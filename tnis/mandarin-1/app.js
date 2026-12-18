@@ -6,7 +6,11 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
 const INTERVALS = [0, 1, 2, 4, 7, 14];
 // Teacher setting in data.js. "review": first try of the day right = learned. Otherwise: right on two different days.
-const REVIEW = typeof MODE !== "undefined" && MODE === "review";
+// Lexuefang (Jane, 2026-12-18): the same map, self-paced, for Lexuefang students. Their page loads site.js (SITE) first.
+// Without SITE (the TNIS page) everything below works exactly as before.
+const SITE_ = typeof SITE !== "undefined" ? SITE : null;
+const SELF = !!(SITE_ && SITE_.self);
+const REVIEW = SITE_ && SITE_.mode ? SITE_.mode === "review" : typeof MODE !== "undefined" && MODE === "review";
 
 // ───────── content index ─────────
 const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); };
@@ -30,7 +34,7 @@ const unlocked = (s) => {
 STATIONS.forEach((s) => {
   s.words = s.words || []; s.frames = s.frames || [];
   if (!s.term) return;
-  const due = PREVIEW || (UNL ? unlocked(s) : !s.opens || dayOf(s.opens) <= TODAY);
+  const due = SELF || PREVIEW || (UNL ? unlocked(s) : !s.opens || dayOf(s.opens) <= TODAY);
   s.soon = !due ? "date" : s.words.length ? "" : "content";
   if (s.soon) s.locked = true;
 });
@@ -46,7 +50,7 @@ const OPEN = STATIONS.filter((s) => !s.locked);
 const stWords = (st) => st.words.map((w) => split(w).h).filter((h) => WORDS[h] && !WORDS[h].gold);
 
 // ───────── storage (per device, optional) ─────────
-const KEY = "m1map.v1";
+const KEY = SITE_ && SITE_.key ? SITE_.key : "m1map.v1";
 let store = { items: {}, streak: 0, lastDay: -1, reviews: 0, pinyin: true };
 try { const raw = localStorage.getItem(KEY); if (raw) store = Object.assign(store, JSON.parse(raw)); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (typeof markDirty === "function") { try { markDirty(); } catch (e) {} } };
@@ -222,6 +226,7 @@ function mapLines() {
 }
 const lineOf = (st) => mapLines().find((z) => z.sts.includes(st)) || ZONES.find((z) => z.id === st.zone);
 function viewMap() {
+  if (SELF) return viewMapSelf();
   if (!REVIEW && T) return viewMapTerm();
   setTab("map");
   const A = allStats();
@@ -267,15 +272,15 @@ document.addEventListener("click", (ev) => {
 
 function viewStation(id) {
   const s = ST[id]; if (!s) return viewMap();
-  if (s.locked) return s.term ? viewOutline(s) : viewMap();
+  if (s.locked) return SELF ? viewMap() : s.term ? viewOutline(s) : viewMap();
   setTab("map");
   const z = lineOf(s);
   const ss = stationStats(s);
   let html = `<a class="back" href="#map">← Map</a>
   <header class="st-head" style="--c: var(${z.color})"><span class="line-badge">${esc(z.name)}</span>
-    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p>${s.can ? `<p class="can"><span class="label">学完我能 · I can</span> ${esc(s.can)}</p>` : ""}${ss.n ? `<p class="st-tally">${s.term ? '<span class="core-tag">Core</span> ' : ""}${tally(ss.p, ss.k, ss.n)}</p>` : ""}</header>${doneLine(ss)}
+    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p>${s.can ? `<p class="can"><span class="label">学完我能 · I can</span> ${esc(s.can)}</p>` : ""}${ss.n ? `<p class="st-tally">${s.term ? '<span class="core-tag">Core</span> ' : ""}${tally(ss.p, ss.k, ss.n)}</p>` : ""}</header>${doneLine(ss)}${SELF ? selfGoal(s) : ""}
 `;
-  if (stWords(s).length) html += `<section class="block"><h3>Words${s.term ? ' <span class="en-h">Core · for class tests</span>' : ""}</h3>
+  if (stWords(s).length) html += `<section class="block"><h3>Words${s.term ? ` <span class="en-h">Core${SELF ? "" : " · for class tests"}</span>` : ""}</h3>
     <p class="hint">Tap a word to see the pinyin and meaning${zhVoice ? " and hear it" : ""}.</p>
     <div class="words">${stWords(s).map(wordCard).join("")}</div>
     ${s.review ? `<p class="also"><span class="label">Also used</span> ${s.review.map((h) => `<button type="button" class="chip word-chip" data-h="${esc(h)}">${SPK_IN}<span class="ct">${esc(h)}</span></button>`).join(" ")}</p>` : ""}
@@ -520,7 +525,7 @@ document.addEventListener("click", (ev) => {
     <p>${r === n ? "All correct!" : r >= n * 0.7 ? "Well done." : "Good effort. The words you missed will come back in your next review."}</p>
     ${quiz.mode === "review" ? `<p class="streak"><b>${store.streak}</b> day streak</p>` : ""}
     ${quiz.wrong.length ? `<div class="missed"><h3>Have another look</h3><ul>${quiz.wrong.map((q) => q.answer ? `<li>${spk(q.answer.h)}<span class="zh">${esc(q.answer.h)}</span> <span class="py-always">${esc(q.answer.p)}</span> · ${esc(q.answer.e)}</li>` : `<li>${q.type === "order" ? spk(q.after) : ""}<span class="zh">${esc(q.after || "")}</span></li>`).join("")}</ul></div>` : ""}
-    ${quiz.mode === "station" ? (() => { const ss = stationStats(ST[quiz.sid]); return `<p class="hint">This station: ${tally(ss.p, ss.k, ss.n)}${ss.p < ss.n ? ". The next set starts with the ones you haven't practiced yet." : ""}</p>${doneLine(ss)}`; })() : ""}
+    ${quiz.mode === "station" ? (() => { const ss = stationStats(ST[quiz.sid]); return `<p class="hint">This station: ${tally(ss.p, ss.k, ss.n)}${ss.p < ss.n ? ". The next set starts with the ones you haven't practiced yet." : ""}</p>${doneLine(ss)}${SELF ? (selfLock(), selfGoal(ST[quiz.sid])) : ""}`; })() : ""}
     ${quiz.mode === "test" ? `<p class="lock">Today's ${quiz.kind === "g" ? "grammar" : "sentence"} test is saved: <b>${r}/${n}</b>. ${SYNC_ON ? "It is saved for your teacher automatically." : "Your teacher sees it when you press Send to teacher on My progress."}</p>` : lockLine()}
     ${quiz.mode === "fix" ? `<p class="lock">Done for today. Tomorrow, get these right on the first try and they count as learned.</p>` : ""}
     <div class="done-actions">${quiz.mode === "station" ? `<button type="button" class="btn primary" id="again" data-sid="${esc(quiz.sid)}">Practice another set</button> <a class="btn ghost" href="${back}">Back to station</a>` : `<a class="btn primary" href="${back}">${quiz.mode === "skill" ? (back.startsWith("#s-") ? "Back to station" : "Back to Practice") : quiz.mode === "final" || quiz.mode === "test" ? "Back to final review" : back === "#progress" ? "Back to My progress" : "Back to map"}</a>`}</div>
@@ -537,7 +542,7 @@ document.addEventListener("click", (ev) => {
 // ───────── progress ─────────
 // practise = both lists in one line; wrong / pending = separate "Wrong" and "Settling" questions (leave empty if the form has none).
 // Google Form (TNIS - Mandarin I - Map response). Email is collected by the form itself. Leave FORM empty to hide the Send button.
-const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSejnVcOge5lQ-8iStTud00mxYVXn2yNkBMEXjVM8f4GhOyPmQ/viewform";
+const FORM = SITE_ ? (SITE_.form || "") : "https://docs.google.com/forms/d/e/1FAIpQLSejnVcOge5lQ-8iStTud00mxYVXn2yNkBMEXjVM8f4GhOyPmQ/viewform";
 const ENTRY = { code: "entry.67431962", words: "entry.1732415521", stations: "entry.797420897", reviews: "entry.754972983", detail: "entry.1174386476", practise: "entry.1853318961", wrong: "entry.425955698", pending: "entry.1274056252" };
 const b64e = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64d = (b) => { b = b.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); };
@@ -688,14 +693,17 @@ function testsBlock() {
 // ───────── auto-save to the school's Google Sheet (SYNC in data.js) ─────────
 // Students sign in once with their school Google account. Every change is saved on this device and,
 // a few seconds later, in the teacher's Sheet. On a new computer, signing in brings the progress back.
-const SYNC_ON = typeof SYNC !== "undefined" && !!SYNC.url && !!SYNC.clientId;
-const MAPID = KEY.startsWith("m1") ? "M1" : "M2";
+// Lexuefang: SITE.sync replaces SYNC, and students sign in with a code from the teacher (no Google account needed).
+const SY = SITE_ ? (SITE_.sync || {}) : (typeof SYNC !== "undefined" ? SYNC : {});
+const BY_CODE = !!(SITE_ && SY.codes);
+const SYNC_ON = !!SY.url && (BY_CODE || !!SY.clientId);
+const MAPID = SITE_ && SITE_.map ? SITE_.map : KEY.startsWith("m1") ? "M1" : "M2";
 const AKEY = KEY + ".auth";
 const sync = { auth: null, state: "off", at: 0, dirty: false, timer: null, msg: "" };
 try { sync.auth = JSON.parse(localStorage.getItem(AKEY)) || null; } catch (e) {}
 const isoOf = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
 function api(body, keepalive) {
-  return fetch(SYNC.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), keepalive: !!keepalive })
+  return fetch(SY.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), keepalive: !!keepalive })
     .then((r) => r.json());
 }
 // Study time (for the teacher): seconds of active use per day. A 15-second tick counts only when
@@ -722,7 +730,8 @@ function syncPayload() {
   return { action: "save", secret: sync.auth.secret, map: MAPID, day: isoOf(t), ready: es ? es.ready : "", goal: p ? p.target : "",
     units: es ? es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ") : "",
     fix: es ? fixIds(es).length : "", notPractised: es ? es.all.filter((id) => !(item(id).seen > 0)).length : "",
-    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), hours: (store.hrs || {})[t] || {}, code: makeCode(), ...(SYNC.extra ? { activity: activityDays() } : {}) };
+    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), hours: (store.hrs || {})[t] || {}, code: makeCode(), ...(SY.extra ? { activity: activityDays() } : {}),
+    ...(SELF ? (() => { NOWWK = selfLock(); const H = hskRoute(); return { opened: SELF_PATH.filter((x) => !x.locked).length, stations: SELF_PATH.length, current: (selfCur()[0] || {}).title || "", openedIds: (store.opened || []).join(","), hsk1: H ? H.h1.k : "", hsk2: H ? H.h2.k : "" }; })() : {}) };
 }
 function pushNow(keepalive) {
   if (!SYNC_ON || !sync.auth || !sync.dirty || sync.state === "saving") return;
@@ -747,13 +756,16 @@ function mergeCode(code) {
   store.ans = mine.ans || {}; store.streak = Math.max(store.streak || 0, mine.streak || 0); store.reviews = Math.max(store.reviews || 0, mine.reviews || 0);
   store.pinyin = mine.pinyin; save();
 }
-function onCredential(resp) {
+function onCredential(resp) { doLogin({ action: "login", map: MAPID, idToken: resp.credential }); }
+function codeLogin(code) { code = String(code || "").trim(); if (!code) { sync.msg = "Type your student code first."; route(); return; } doLogin({ action: "login", map: MAPID, studentCode: code }); }
+function doLogin(body) {
   sync.state = "saving"; sync.msg = ""; syncBadge();
-  api({ action: "login", map: MAPID, idToken: resp.credential }).then((r) => {
+  api(body).then((r) => {
     if (!r.ok) { sync.state = "signed-out"; sync.msg = r.error || "Sign-in failed."; return; }
     sync.auth = { email: r.email, name: r.name, secret: r.secret };
     try { localStorage.setItem(AKEY, JSON.stringify(sync.auth)); } catch (e) {}
     if (r.code) mergeCode(r.code);
+    if (r.opened) { store.opened = [...new Set([...(store.opened || []), ...String(r.opened).split(",").filter(Boolean)])]; save(); } // Lexuefang: open stations stay open on every device
     sync.state = "idle"; sync.dirty = true; pushNow();
   }).catch(() => { sync.state = "signed-out"; sync.msg = "No connection. Try again in a moment."; })
     .finally(() => { syncBadge(); route(); });
@@ -768,11 +780,11 @@ function gisLoad() {
   if (!gisReady) gisReady = new Promise((res) => {
     if (window.google && window.google.accounts) return res();
     const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; s.onload = () => res(); document.head.appendChild(s);
-  }).then(() => google.accounts.id.initialize({ client_id: SYNC.clientId, callback: onCredential, hd: SYNC.domain, ux_mode: "popup", auto_select: false }));
+  }).then(() => google.accounts.id.initialize({ client_id: SY.clientId, callback: onCredential, hd: SY.domain, ux_mode: "popup", auto_select: false }));
   return gisReady;
 }
 function syncAfterRender() {
-  if (!SYNC_ON || sync.auth) return;
+  if (!SYNC_ON || sync.auth || BY_CODE) return;
   const slots = document.querySelectorAll(".gsi-slot:not([data-done])"); if (!slots.length) return;
   gisLoad().then(() => slots.forEach((el) => { el.dataset.done = "1"; google.accounts.id.renderButton(el, { theme: "outline", size: "large", text: "signin_with", shape: "pill" }); }));
 }
@@ -781,21 +793,24 @@ function syncBadge() {
   let b = document.getElementById("sync-badge");
   if (!b) { const nav = document.querySelector("nav"); if (!nav) return; nav.insertAdjacentHTML("beforeend", '<a id="sync-badge" class="tab" href="#progress"></a>'); b = document.getElementById("sync-badge"); }
   const t = sync.at ? new Date(sync.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
-  b.textContent = !sync.auth ? "⚠ Not saving: sign in" : sync.state === "saving" ? "Saving…" : sync.state === "offline" ? "⚠ Offline, will retry" : sync.state === "error" ? "⚠ Not saved" : t ? `✓ Saved ${t}` : "✓ Signed in";
+  b.textContent = !sync.auth ? (BY_CODE ? "⚠ Not saving: enter your code" : "⚠ Not saving: sign in") : sync.state === "saving" ? "Saving…" : sync.state === "offline" ? "⚠ Offline, will retry" : sync.state === "error" ? "⚠ Not saved" : t ? `✓ Saved ${t}` : "✓ Signed in";
 }
 function syncBanner() {
   if (!SYNC_ON || sync.auth) return "";
-  return `<section class="block"><h3>Sign in to save your progress</h3><p class="hint">Use your school Google account (@${esc(SYNC.domain)}). Your progress then saves for your teacher automatically, and comes back on any computer.</p><div class="gsi-slot"></div>${sync.msg ? `<p class="hint"><b>${esc(sync.msg)}</b></p>` : ""}</section>`;
+  if (BY_CODE) return `<section class="block"><h3>Enter your student code</h3><p class="hint">Your teacher gives you a code. With it, your progress saves for your teacher automatically and comes back on any device.</p>
+    <div class="code"><input id="scode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Student code" style="flex:1;min-width:160px;font:inherit;padding:6px 8px;border:1px solid var(--line, #d1d5db);border-radius:6px"><button type="button" class="btn primary small" id="scode-go">Start saving</button></div>${sync.msg ? `<p class="hint"><b>${esc(sync.msg)}</b></p>` : ""}</section>`;
+  return `<section class="block"><h3>Sign in to save your progress</h3><p class="hint">Use your school Google account (@${esc(SY.domain)}). Your progress then saves for your teacher automatically, and comes back on any computer.</p><div class="gsi-slot"></div>${sync.msg ? `<p class="hint"><b>${esc(sync.msg)}</b></p>` : ""}</section>`;
 }
 function syncBlock() {
   if (!SYNC_ON) return "";
   if (!sync.auth) return syncBanner();
   const t = sync.at ? new Date(sync.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
-  return `<section class="block"><h3>Saved for your teacher</h3><p class="hint">Signed in as <b>${esc(sync.auth.email)}</b>. Your progress saves automatically${t ? ` · last saved ${t}` : ""}.${sync.msg ? ` <b>${esc(sync.msg)}</b>` : ""}</p>
+  return `<section class="block"><h3>Saved for your teacher</h3><p class="hint">Signed in as <b>${esc(sync.auth.email || sync.auth.name)}</b>. Your progress saves automatically${t ? ` · last saved ${t}` : ""}.${sync.msg ? ` <b>${esc(sync.msg)}</b>` : ""}</p>
     <p><button type="button" class="btn ghost small" id="sync-now">Save now</button> <button type="button" class="btn ghost small" id="sync-out">Not you? Sign out</button></p></section>`;
 }
 document.addEventListener("click", (ev) => {
   if (ev.target.id === "sync-now") { sync.dirty = true; pushNow(); }
+  if (ev.target.id === "scode-go") codeLogin(($("#scode") || {}).value);
   if (ev.target.id === "sync-out") { signOut(); route(); syncBadge(); }
 });
 function syncStart() {
@@ -896,10 +911,16 @@ function viewProgress(msg) {
     ${tOpen.length ? `<ul class="plist exam"><li><span class="pname"><span class="zh"><span class="core-tag">Core</span></span><span class="en">class tests · ${tOpen.length} station${tOpen.length > 1 ? "s" : ""} open</span></span><span class="bar">${meter2(tk, tp, tn)}${tally(tp, tk, tn)}</span><span>${tn && tk === tn ? "✓" : ""}</span></li>
     ${G.n ? `<li><span class="pname"><span class="zh"><span class="gold-tag">Gold · HSK</span></span><span class="en">extra words</span></span><span class="bar">${meter2(G.k, G.p, G.n)}${tally(G.p, G.k, G.n)}</span><span>${G.n && G.k === G.n ? "✓" : ""}</span></li>` : ""}</ul>` : `<p class="hint">${nowLine()}</p>`}
     <p class="hint">Skills practised this year: listening ${L.p} (learned ${L.k}) · reading ${R.p} (learned ${R.k}) · typing words ${Ty.p} (learned ${Ty.k}) · dictation ${Dc.p} (learned ${Dc.k}). <a href="#final">Practise by skill →</a></p></section>` : "";
+  const sp = SELF ? SELF_PATH.filter((x) => !x.locked) : []; const sSt = sp.map(stationStats); const SG = SELF ? goldStats(sp) : null;
+  const sk2 = sSt.reduce((a, x) => a + x.k, 0), sp2 = sSt.reduce((a, x) => a + x.p, 0), sn2 = sSt.reduce((a, x) => a + x.n, 0);
+  const selfBlock = SELF ? `<section class="block"><h3>我的路线 · My path</h3><p class="hint"><b>${sp.length} of ${SELF_PATH.length} stations open.</b> Now: ${esc((selfCur()[0] || {}).title || "")}</p>
+    <ul class="plist exam"><li><span class="pname"><span class="zh"><span class="core-tag">Core</span></span><span class="en">open stations</span></span><span class="bar">${meter2(sk2, sp2, sn2)}${tally(sp2, sk2, sn2)}</span><span>${sn2 && sk2 === sn2 ? "✓" : ""}</span></li>
+    ${SG.n ? `<li><span class="pname"><span class="zh"><span class="gold-tag">Gold · HSK</span></span><span class="en">extra words</span></span><span class="bar">${meter2(SG.k, SG.p, SG.n)}${tally(SG.p, SG.k, SG.n)}</span><span>${SG.k === SG.n ? "✓" : ""}</span></li>` : ""}</ul>
+    <p class="hint">Skills practised: listening ${L.p} (learned ${L.k}) · reading ${R.p} (learned ${R.k}) · typing words ${Ty.p} (learned ${Ty.k}) · dictation ${Dc.p} (learned ${Dc.k}). <a href="#final">Practise by skill →</a></p></section>` : "";
   const hskBlock = H ? `<section class="block"><h3>HSK route</h3>
     <ul class="plist exam"><li><span class="pname"><span class="zh">HSK 1</span><span class="en">300 words</span></span><span class="bar">${meter2(H.h1.k, H.h1.p, H.h1.n)}${tally(H.h1.p, H.h1.k, H.h1.n)}</span><span>${H.h1.k === H.h1.n ? "✓" : ""}</span></li>
     <li><span class="pname"><span class="zh">HSK 2</span><span class="en">${H.h2.n} words (HSK 1 + 2)</span></span><span class="bar">${meter2(H.h2.k, H.h2.p, H.h2.n)}${tally(H.h2.p, H.h2.k, H.h2.n)}</span><span>${H.h2.k === H.h2.n ? "✓" : ""}</span></li></ul>
-    <p class="hint">Every HSK 1 and HSK 2 word has a place on your map: in the Core words, the Gold words, or the HSK basics station. ${H.h2.n - H.h2.k} words to go for HSK 2${H.h1.n - H.h1.k ? `, ${H.h1.n - H.h1.k} of them for HSK 1` : ""}. Words in stations that are not open yet come later this term.</p></section>` : "";
+    <p class="hint">Every HSK 1 and HSK 2 word has a place on your map: in the Core words, the Gold words, or the HSK basics station. ${H.h2.n - H.h2.k} words to go for HSK 2${H.h1.n - H.h1.k ? `, ${H.h1.n - H.h1.k} of them for HSK 1` : ""}. ${SELF ? "Words in stations you haven't opened yet come as you go." : "Words in stations that are not open yet come later this term."}</p></section>` : "";
   main.innerHTML = `<section class="block"><h2>My progress</h2>
     <div class="tiles"><div class="tile"><b>${A.p}</b><span>Practiced</span></div>
     <div class="tile"><b>${A.k}</b><span>Learned</span></div>
@@ -909,7 +930,7 @@ function viewProgress(msg) {
     <p class="hint"><b>Practiced</b> = you have answered it. <b>Learned</b> = you got it right on two different days, so it really stays in your memory. <b>Total</b> = all the words, grammar points and sentences. A station is mastered when you have learned 80% of it.</p>
     ${lockLine()}
   </section>
-  ${termBlock}${hskBlock}${syncBlock()}
+  ${termBlock}${selfBlock}${hskBlock}${syncBlock()}
   ${formUrl ? `<section class="block"><h3>Send to your teacher</h3>
     <p class="hint">The form opens with your progress already filled in. Sign in with your school account, check it, then press Submit.</p>
     <a class="btn primary" id="send" href="${esc(formUrl)}" target="_blank" rel="noopener">Send to teacher</a>
@@ -1005,7 +1026,37 @@ const buildFinalOrder = (z) => priority(sentItems(zoneStations(z))).slice(0, 10)
 const buildFinalGrammar = (z) => priority(grammarItems(zoneStations(z)).map(idOf)).slice(0, 10).map(qOf);
 
 // ───────── Semester 2: calendar, semester map, outline pages (Jane, 2026-12-18) ─────────
-const T = typeof TERM !== "undefined" ? TERM : null;
+// ───────── Lexuefang: self-paced path (Jane, 2026-12-18) ─────────
+// Stations form one path in teaching order. The first is open; the next opens when 80% (SITE.self.pass) of a
+// station's items are right (the last answer was right). Once open, a station stays open (store.opened).
+// Stations whose content isn't added yet stop the path ("Coming soon").
+// SITE.self.first (optional): stations with no week that start the path, in this order (Mandarin II: last year's stations).
+const SELF_PATH = [...(SELF ? (SITE_.self.first || []) : []).map((id) => ST[id]).filter(Boolean),
+  ...STATIONS.filter((s) => s.week > 0).sort((a, b) => a.week - b.week || STATIONS.indexOf(a) - STATIONS.indexOf(b))];
+const SELF_PASS = SELF ? (SITE_.self.pass || 0.8) : 0.8;
+const selfRight = (s) => { const ids = itemIds(s); return { r: ids.filter((id) => item(id).b >= 1).length, n: ids.length }; };
+const selfNeed = (s) => { const x = selfRight(s); return { ...x, need: Math.ceil(x.n * SELF_PASS), ok: x.n > 0 && x.r >= Math.ceil(x.n * SELF_PASS) }; };
+let SELF_NEW = [];
+function selfLock() {
+  if (!SELF) return NOWWK;
+  store.opened = store.opened || [];
+  let prevOk = true, top = 0; const fresh = [];
+  SELF_PATH.forEach((s, i) => {
+    s.when = "Station " + (i + 1); s.prev = i ? SELF_PATH[i - 1] : null;
+    if (s.soon === "content" || (!s.words.length && !(s.gold || []).length)) { s.locked = true; s.soon = "content"; prevOk = false; return; }
+    const open = PREVIEW || i === 0 || store.opened.includes(s.id) || prevOk;
+    s.locked = !open; s.soon = open ? "" : "self";
+    if (open && !store.opened.includes(s.id)) { store.opened.push(s.id); if (i > 0 && !PREVIEW) fresh.push(s); }
+    if (open) top = Math.max(top, s.week);
+    prevOk = open && selfNeed(s).ok;
+  });
+  OPEN.splice(0, OPEN.length, ...STATIONS.filter((s) => !s.locked));
+  if (fresh.length) { SELF_NEW = fresh; save(); }
+  return top;
+}
+// the station the student is on now: the furthest open station on the path
+const selfCur = () => { const op = SELF_PATH.filter((s) => !s.locked); return op.length ? [op[op.length - 1]] : []; };
+const T = !SELF && typeof TERM !== "undefined" ? TERM : null;
 const fmtDay = (iso, wd) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { ...(wd ? { weekday: "short" } : {}), day: "numeric", month: "short", timeZone: "UTC" });
 function termNow() {
   if (!T) return null;
@@ -1015,10 +1066,10 @@ function termNow() {
   return { br, wk, before: t < dayOf(T.start), after: t > dayOf(T.end) };
 }
 // Internal week numbers: Semester 1 = 1–16, Semester 2 = 100 + week. Before Semester 2 starts: 100.
-const NOWWK = (() => { if (!T) return CURRENT_WEEK; const past = T.weeks.filter((w) => dayOf(w.from) <= TODAY); return 100 + (past.length ? past[past.length - 1].n : 0); })();
+let NOWWK = (() => { if (SELF) return selfLock(); if (!T) return CURRENT_WEEK; const past = T.weeks.filter((w) => dayOf(w.from) <= TODAY); return 100 + (past.length ? past[past.length - 1].n : 0); })();
 const termSts = STATIONS.filter((s) => s.term);
 // This week's station(s): with UNLOCK, the newest open station (and any opened the same week); otherwise by the calendar.
-const curSts = () => { if (!UNL) return termSts.filter((s) => s.week === NOWWK); const op = termSts.filter((s) => !s.locked); if (!op.length) return termSts.filter((s) => s.openOn); const w = Math.max(...op.map((s) => s.week)); return op.filter((s) => s.week === w); };
+const curSts = () => { if (SELF) return selfCur(); if (!UNL) return termSts.filter((s) => s.week === NOWWK); const op = termSts.filter((s) => !s.locked); if (!op.length) return termSts.filter((s) => s.openOn); const w = Math.max(...op.map((s) => s.week)); return op.filter((s) => s.week === w); };
 const FOCUS_IDS = (typeof FOCUS !== "undefined" && FOCUS.auto === false && (FOCUS.stations || []).length)
   ? FOCUS.stations
   : OPEN.filter((s) => s.week > 0).sort((a, b) => b.week - a.week).slice(0, 3).map((s) => s.id);
@@ -1103,6 +1154,52 @@ function viewMapTerm() {
   html += A.p ? `<p class="hint">All open stations: ${tally(A.p, A.k, A.n)}</p>` : "";
   main.innerHTML = html;
 }
+// ───────── Lexuefang: the self-paced map ─────────
+// Units in path order (the first station at the top). Stations with no week (HSK words) come last: always open.
+function selfZones() {
+  const path = ZONES.map((z) => ({ ...z, sts: SELF_PATH.filter((s) => s.zone === z.id) })).filter((z) => z.sts.length)
+    .sort((a, b) => SELF_PATH.indexOf(a.sts[0]) - SELF_PATH.indexOf(b.sts[0]));
+  const any = STATIONS.filter((s) => !s.week && !s.locked && !SELF_PATH.includes(s));
+  return any.length ? path.concat([{ id: "any", name: "Anytime", zh: "随时", color: (ZONES.find((z) => z.id === any[0].zone) || ZONES[0]).color, sts: any }]) : path;
+}
+// what it takes to open the next station
+function selfGoal(s) {
+  const i = SELF_PATH.indexOf(s); if (i < 0) return "";
+  const next = SELF_PATH[i + 1]; const x = selfNeed(s);
+  if (!next) return x.ok ? `<p class="lock">✓ <b>Last station done.</b> Well done!</p>` : `<p class="lock">This is the last station. Right now: <b>${x.r}/${x.n}</b>.</p>`;
+  if (!next.locked) return x.ok ? `<p class="lock">✓ <b>${x.r}/${x.n} right.</b> The next station is open: <a href="#s-${next.id}">${esc(next.title)}</a></p>` : "";
+  if (next.soon === "content") return `<p class="lock">✓ <b>${x.r}/${x.n} right.</b> The next station is coming soon.</p>`;
+  return `<p class="lock">🔑 <b>${x.r}/${x.n} right.</b> Get <b>${x.need}</b> right to open the next station, <b>${esc(next.title)}</b>. A right answer counts until you get that item wrong again.</p>`;
+}
+function selfStop(s) {
+  if (s.locked) {
+    const why = s.soon === "content" ? "Coming soon" : s.prev ? `Opens after ${s.prev.when}` : "Locked";
+    return `<li class="stop locked"><span class="dot" aria-hidden="true"></span><div class="stop-body"><span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)} · ${esc(s.when || "")}</span>${s.can ? `<span class="can">${esc(s.can)}</span>` : ""}<span class="pill">🔒 ${esc(why)}</span></div></li>`;
+  }
+  const ss = stationStats(s); const gs = goldStats([s]); const now = selfCur().includes(s);
+  const x = SELF_PATH.includes(s) ? selfNeed(s) : null;
+  const state = ss.mastered ? "mastered" : ss.started ? "started" : "new";
+  const label = now ? (x && !x.ok ? `Learning now · ${x.r}/${x.need} to open the next` : "Learning now") : ss.mastered ? "Mastered" : x && x.ok ? "✓ Passed" : ss.started ? "Learning" : "Not practised yet";
+  return `<li class="stop ${state}${now ? " nowstop" : ""}"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body">
+    <span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)}${s.when ? " · " + esc(s.when) : ""}</span>
+    ${meter2(ss.k, ss.p, ss.n, ss.once)}
+    <span class="pill ${state}">${label} · ${tallyTxt(ss.p, ss.k, ss.n)}${gs.n ? ` · Gold ${gs.k}/${gs.n}` : ""}</span></div></a></li>`;
+}
+function viewMapSelf() {
+  setTab("map");
+  const cur = selfCur()[0]; const A = allStats();
+  const opened = SELF_PATH.filter((s) => !s.locked).length, total = SELF_PATH.length;
+  let html = `${syncBanner()}${lockLine()}`;
+  if (SELF_NEW.length) { html += `<section class="block newopen"><h3>🎉 New station open: ${SELF_NEW.map((s) => esc(s.title)).join(" · ")}</h3><p class="hint">You got 80% of the last station right. Keep going!</p></section>`; SELF_NEW = []; }
+  html += `<section class="block term"><h2>${esc(SITE_.title || "My learning map")}</h2><p class="hint"><b>${opened} of ${total} stations open.</b> Learn a station: when you get 80% of it right, the next one opens. Go at your own speed.</p></section>`;
+  if (cur) html += `<section class="block"><h3>在学 · Learning now</h3><div class="nowcards">${nowCard(cur)}</div>${selfGoal(cur)}
+    <p class="hint"><span class="core-tag">Core</span> = the station's words, sentence patterns and sentences: they open the next station. <span class="gold-tag">Gold · HSK</span> = extra HSK 1 and HSK 2 words on the same topic.</p></section>`;
+  selfZones().forEach((z) => {
+    html += `<section class="line" style="--c: var(${z.color})"><h3 class="line-name"><span class="line-badge">${esc(z.zh)}</span><span class="en">${esc(z.name)}</span></h3><ol class="stops">${z.sts.map(selfStop).join("")}</ol></section>`;
+  });
+  html += A.p ? `<p class="hint">All open stations: ${tally(A.p, A.k, A.n)}</p>` : "";
+  main.innerHTML = html;
+}
 function viewOutline(s) {
   setTab("map");
   const z = lineOf(s);
@@ -1127,10 +1224,11 @@ function goldBlock(s) {
 function pgroups() {
   const g = [];
   const cur = curSts().filter((s) => !s.locked);
-  if (cur.length) g.push({ id: "week", name: "This week", zh: "本周", sts: cur });
-  ZONES.filter((z) => z.term).forEach((z) => { const sts = OPEN.filter((s) => s.zone === z.id); if (sts.length) g.push({ id: z.id, name: z.name, zh: z.zh, sts }); });
-  const s1 = OPEN.filter((s) => !s.term && s.week > 0); if (s1.length) g.push({ id: "s1", name: "Semester 1", zh: "上学期", sts: s1 });
-  const ly = OPEN.filter((s) => !s.term && s.week === 0); if (ly.length) g.push({ id: "y", name: "HSK words", zh: "HSK 词库", sts: ly });
+  if (cur.length) g.push({ id: "week", name: SELF ? "My station now" : "This week", zh: SELF ? "现在" : "本周", sts: cur });
+  if (SELF) { selfZones().filter((z) => z.id !== "any").reverse().forEach((z) => { const sts = OPEN.filter((s) => s.zone === z.id); if (sts.length) g.push({ id: z.id, name: z.name, zh: z.zh, sts }); }); }
+  else ZONES.filter((z) => z.term).forEach((z) => { const sts = OPEN.filter((s) => s.zone === z.id); if (sts.length) g.push({ id: z.id, name: z.name, zh: z.zh, sts }); });
+  const s1 = SELF ? [] : OPEN.filter((s) => !s.term && s.week > 0); if (s1.length) g.push({ id: "s1", name: "Semester 1", zh: "上学期", sts: s1 });
+  const ly = OPEN.filter((s) => !s.term && s.week === 0 && !(SELF && SELF_PATH.includes(s))); if (ly.length) g.push({ id: SELF ? "any" : "y", name: "HSK words", zh: "HSK 词库", sts: ly });
   g.push({ id: "all", name: "Everything", zh: "全部", sts: OPEN.slice() });
   return g;
 }
@@ -1176,7 +1274,7 @@ function viewPractice() {
     <div class="zrow">${chips}</div></section>
   <section class="block"><h3>词汇 · Words</h3>
     <div class="seg" role="group" aria-label="Which words"><button type="button" data-pg="core" aria-pressed="${!prac.gold}">Core</button><button type="button" data-pg="gold" aria-pressed="${prac.gold}">Gold · HSK (${gold.length})</button></div>
-    <p class="hint">${prac.gold ? "Gold words are extra HSK words on the same topics: not in class tests, needed for HSK 1–2." : "Core words are the ones in your class tests."} <b class="k-need">Red</b> = to practise (wrong, or marked ★). <b class="k-ok">Green</b> = learned.</p>
+    <p class="hint">${prac.gold ? (SELF ? "Gold words are extra HSK words on the same topics: you don't need them to open the next station, but you need them for HSK 1–2." : "Gold words are extra HSK words on the same topics: not in class tests, needed for HSK 1–2.") : "Core words are the ones in your class tests."} <b class="k-need">Red</b> = to practise (wrong, or marked ★). <b class="k-ok">Green</b> = learned.</p>
     <div class="wall-bar"><span>${skillTally(shown.map((h) => "w:" + h))}</span>${shown.length ? btn(prac.gold ? "gw" : "w", need.length ? `Practise these words (${need.length} to practise first)` : "Practise these words", shown.length) : ""}</div>
     <div class="words wall">${shown.length ? shown.map(wallCard).join("") : `<p class="hint">${prac.gold ? goldEmpty() : "No words here yet."}</p>`}</div></section>
   <section class="block"><h3>句式 · Sentence patterns</h3>
@@ -1274,6 +1372,7 @@ applyPinyin();
 
 function route() {
   const h = location.hash.slice(1);
+  if (SELF) NOWWK = selfLock();
   logView(h);
   if (h === "review") { setTab("review"); return startQuiz(buildReview(), "review"); }
   if (h === "progress") return viewProgress();
