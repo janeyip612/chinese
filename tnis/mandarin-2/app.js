@@ -1069,13 +1069,8 @@ function viewMapTerm() {
   setTab("map");
   const A = allStats();
   const cur = curSts();
-  let html = `<section class="today">
-      <div><h2>Daily review</h2>
-      <p>10 quick questions, about 5 minutes. They mix this week's focus, recent lessons and last year, and bring back the words you got wrong.</p>
-      ${FOCUS_IDS.length ? `<p class="focus"><span class="label">This week's focus</span> ${FOCUS_IDS.map((id) => `<a href="#s-${id}" class="chip">${esc(ST[id].title)}</a>`).join(" ")}${FOCUS_WHY ? `<br><span class="en">${esc(FOCUS_WHY)}</span>` : ""}</p>` : ""}</div>
-      <div class="today-side"><div class="stat"><b>${store.streak}</b><span>day<br>streak</span></div>
-      <a class="btn primary" href="#review">Start</a></div>
-    </section>${syncBanner()}${lockLine()}`;
+  // The map comes first (Jane, 2026-12-18): no Daily review card here. Daily review stays in the menu.
+  let html = `${syncBanner()}${lockLine()}`;
   html += `<section class="block term"><h2>${esc(T.zh)} · ${esc(T.name)}</h2><p class="hint">${nowLine()}</p>${termStrip()}</section>`;
   if (cur.length) html += `<section class="block"><h3>在学 · Learning now</h3><div class="nowcards">${cur.map(nowCard).join("")}</div>
     <p class="hint"><span class="core-tag">Core</span> = for class tests. <span class="gold-tag">Gold · HSK</span> = extra words you need for HSK 2.</p></section>`;
