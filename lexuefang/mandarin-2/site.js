@@ -10,6 +10,6 @@ const SITE = {
   // The next station opens when 80% of a station is right. Open stations stay open.
   self: { pass: 0.8, first: ["y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8"] },
   // Same Sheet and web app URL as the Mandarin I map; the same student code works on both.
-  sync: { url: "", codes: true, extra: true },
+  sync: { url: "https://script.google.com/macros/s/AKfycbyH-qtGEimo3vvS4l4-9J60EnYRqDBWB2HorL_i7xoPQvDYQQDe8EmPpEjHvs0L4Ypt/exec", codes: true, extra: true },
   form: "",              // no Google Form
 };
