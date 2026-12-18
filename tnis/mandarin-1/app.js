@@ -15,10 +15,22 @@ const TODAY = today();
 const PREVIEW = /[?&]preview\b/.test(location.search);
 // Semester 2 (Jane, 2026-12-18): every station is on the map from day 1. It opens on its date once its content is added.
 // soon = "date" (not yet) or "content" (date reached, teacher still adding it).
+// UNLOCK in data.js (Jane, 2026-12-18): the teacher opens stations by hand every Friday, following the fastest class.
+// Every station up to UNLOCK.upto is open; UNLOCK.from (optional) is the day UNLOCK.upto itself opens.
+// The "opens" dates in data.js are then only the plan, shown as "Planned: week of …".
+const UNL = typeof UNLOCK !== "undefined" && UNLOCK && UNLOCK.upto ? UNLOCK : null;
+const UNL_ORDER = STATIONS.filter((s) => s.term).sort((a, b) => a.week - b.week || STATIONS.indexOf(a) - STATIONS.indexOf(b)).map((s) => s.id);
+const unlocked = (s) => {
+  const i = UNL_ORDER.indexOf(s.id), u = UNL_ORDER.indexOf(UNL.upto);
+  if (i < u) return true;
+  if (i > u) return false;
+  if (UNL.from && dayOf(UNL.from) > TODAY) { s.openOn = UNL.from; return false; }
+  return true;
+};
 STATIONS.forEach((s) => {
   s.words = s.words || []; s.frames = s.frames || [];
   if (!s.term) return;
-  const due = PREVIEW || !s.opens || dayOf(s.opens) <= TODAY;
+  const due = PREVIEW || (UNL ? unlocked(s) : !s.opens || dayOf(s.opens) <= TODAY);
   s.soon = !due ? "date" : s.words.length ? "" : "content";
   if (s.soon) s.locked = true;
 });
@@ -1005,14 +1017,15 @@ function termNow() {
 // Internal week numbers: Semester 1 = 1–16, Semester 2 = 100 + week. Before Semester 2 starts: 100.
 const NOWWK = (() => { if (!T) return CURRENT_WEEK; const past = T.weeks.filter((w) => dayOf(w.from) <= TODAY); return 100 + (past.length ? past[past.length - 1].n : 0); })();
 const termSts = STATIONS.filter((s) => s.term);
-const curSts = () => termSts.filter((s) => s.week === NOWWK);
+// This week's station(s): with UNLOCK, the newest open station (and any opened the same week); otherwise by the calendar.
+const curSts = () => { if (!UNL) return termSts.filter((s) => s.week === NOWWK); const op = termSts.filter((s) => !s.locked); if (!op.length) return termSts.filter((s) => s.openOn); const w = Math.max(...op.map((s) => s.week)); return op.filter((s) => s.week === w); };
 const FOCUS_IDS = (typeof FOCUS !== "undefined" && FOCUS.auto === false && (FOCUS.stations || []).length)
   ? FOCUS.stations
   : OPEN.filter((s) => s.week > 0).sort((a, b) => b.week - a.week).slice(0, 3).map((s) => s.id);
 const FOCUS_WHY = (typeof FOCUS !== "undefined" && FOCUS.why) || ((ST[FOCUS_IDS[0]] || {}).can || "");
 const CAN_LISTEN = "speechSynthesis" in window;
 const goldStats = (sts) => { const ids = [...new Set(sts.flatMap(goldWords))].map((h) => "w:" + h); return { k: ids.filter(knownId).length, p: ids.filter(seenId).length, n: ids.length }; };
-const soonPill = (s) => s.soon === "content" ? "Opens this week" : `Opens ${fmtDay(s.opens, true)}`;
+const soonPill = (s) => s.soon === "content" ? "Opens soon" : s.openOn ? `Opens ${fmtDay(s.openOn, true)}` : UNL ? `Planned: week of ${fmtDay(s.opens, true)}` : `Opens ${fmtDay(s.opens, true)}`;
 const gramChips = (s) => (s.grammar || []).map((g) => `<span class="gchip">${esc(g)}</span>`).join(" ");
 
 function termStrip() {
@@ -1031,7 +1044,7 @@ function termStrip() {
 }
 function nowLine() {
   const n = termNow(); if (!n) return "";
-  if (n.before) return `<b>${esc(T.zh)} starts ${esc(fmtDay(T.start, true))}.</b> Here is the whole term. Each station opens in its week.`;
+  if (n.before) return `<b>${esc(T.zh)} starts ${esc(fmtDay(T.start, true))}.</b> Here is the whole term. Each station opens when your class gets there.`;
   if (n.after) return `<b>${esc(T.zh)} is finished.</b> Well done!`;
   if (n.br) return `<b>${esc(n.br.zh)} · ${esc(n.br.name)}</b> until ${esc(fmtDay(n.br.to, true))}. A good time to review.`;
   if (n.wk) { const c = curSts(); return `<b>Week ${n.wk.n}</b> · ${c.length ? c.map((s) => esc(s.title)).join(" · ") : esc(n.wk.note || "Review")}`; }
@@ -1056,7 +1069,7 @@ function termLine(z) {
         <span class="pill">${esc(soonPill(s))} · Core ${s.plan ? s.plan.core : "?"} words${s.plan && s.plan.gold ? ` · Gold ${s.plan.gold}` : ""}</span></div></a></li>`;
       return;
     }
-    const ss = stationStats(s); const gs = goldStats([s]); const now = s.week === NOWWK;
+    const ss = stationStats(s); const gs = goldStats([s]); const now = curSts().includes(s);
     const state = ss.mastered ? "mastered" : ss.started ? "started" : "new";
     const label = now ? "Learning now" : ss.mastered ? "Mastered" : ss.started ? "Learning" : "Not practised yet";
     h += `<li class="stop ${state}${now ? " nowstop" : ""}"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body">
@@ -1097,7 +1110,7 @@ function viewOutline(s) {
   <header class="st-head" style="--c: var(${z.color})"><span class="line-badge">${esc(z.zh || z.name)}</span>
     <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p>${s.can ? `<p class="can"><span class="label">学完我能 · I will be able to</span> ${esc(s.can)}</p>` : ""}</header>
   <section class="block"><h3>New grammar</h3><p>${gramChips(s) || "–"}</p>
-    <p class="hint">${s.plan ? `Core: ${s.plan.core} words${s.plan.gold ? ` · Gold (HSK): ${s.plan.gold} words` : ""}. ` : ""}${s.soon === "content" ? "Your teacher is adding this station. Check back soon." : `This station opens on ${esc(fmtDay(s.opens, true))}.`}</p></section>`;
+    <p class="hint">${s.plan ? `Core: ${s.plan.core} words${s.plan.gold ? ` · Gold (HSK): ${s.plan.gold} words` : ""}. ` : ""}${s.soon === "content" ? "Your teacher is adding this station. Check back soon." : (s.openOn ? `This station opens on ${esc(fmtDay(s.openOn, true))}.` : UNL ? `Planned for the week of ${esc(fmtDay(s.opens, true))}. Your teacher opens it when your class is ready.` : `This station opens on ${esc(fmtDay(s.opens, true))}.`)}</p></section>`;
   window.scrollTo(0, 0);
 }
 function goldBlock(s) {
@@ -1148,7 +1161,7 @@ function goldEmpty() {
   const next = termSts.filter((s) => s.locked && s.soon === "date" && s.plan && s.plan.gold).sort((a, b) => a.week - b.week)[0];
   const anyOpen = OPEN.some((s) => goldWords(s).length);
   if (anyOpen) return "No Gold words in this unit. Choose another unit above, or This week.";
-  return next ? `Gold words open with each station this term. The first ${next.plan.gold} come on ${esc(fmtDay(next.opens, true))} with ${esc(next.title)}.` : "No Gold words yet.";
+  return next ? `Gold words open with each station this term. The first ${next.plan.gold} come ${next.openOn ? "on " + esc(fmtDay(next.openOn, true)) : UNL ? "in the week of " + esc(fmtDay(next.opens, true)) : "on " + esc(fmtDay(next.opens, true))} with ${esc(next.title)}.` : "No Gold words yet.";
 }
 function viewPractice() {
   setTab("final");

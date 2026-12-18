@@ -25,6 +25,14 @@ const TERM = {
     { from: "2027-05-03", to: "2027-05-14", name: "Semester 2 exams", zh: "期末考试" },
   ],
 };
+// ───────── Which stations are open (Jane, 2026-12-18) ─────────
+// Jane decides every Friday at lesson planning, following the fastest class.
+// upto = the newest open station (every station before it is open too). It still needs its words added to open.
+// from = optional: the day "upto" itself opens (for example next Monday). Leave "" to open it at once.
+// The "opens" dates in the stations are only the plan: students see "Planned: week of …".
+// Example for the Friday before Week 2: { upto: "m2", from: "2027-01-11" }
+const UNLOCK = { upto: "m1", from: "2027-01-04" };
+
 // Not used any more: the week now comes from TERM and today's date. Kept so older code never breaks.
 const CURRENT_WEEK = 0;
 
