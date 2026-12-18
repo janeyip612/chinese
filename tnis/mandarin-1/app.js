@@ -9,11 +9,29 @@ const INTERVALS = [0, 1, 2, 4, 7, 14];
 const REVIEW = typeof MODE !== "undefined" && MODE === "review";
 
 // ───────── content index ─────────
-const WORDS = {};          // hanzi -> {h,p,e,st}
-STATIONS.forEach((st) => st.words.forEach((w) => { const o = split(w); o.st = st.id; WORDS[o.h] = o; }));
+const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); };
+const TODAY = today();
+// Teacher preview: add ?preview to the address to open every station that has content, before its date.
+const PREVIEW = /[?&]preview\b/.test(location.search);
+// Semester 2 (Jane, 2026-12-18): every station is on the map from day 1. It opens on its date once its content is added.
+// soon = "date" (not yet) or "content" (date reached, teacher still adding it).
+STATIONS.forEach((s) => {
+  s.words = s.words || []; s.frames = s.frames || [];
+  if (!s.term) return;
+  const due = PREVIEW || !s.opens || dayOf(s.opens) <= TODAY;
+  s.soon = !due ? "date" : s.words.length ? "" : "content";
+  if (s.soon) s.locked = true;
+});
+const WORDS = {};          // hanzi -> {h,p,e,st[,gold]}
+STATIONS.forEach((st) => { if (st.locked) return; st.words.forEach((w) => { const o = split(w); o.st = st.id; WORDS[o.h] = o; }); });
+// Gold words: not needed for class tests, needed for HSK 2. Same item ids as words ("w:" + hanzi).
+STATIONS.forEach((st) => { if (st.locked) return; (st.gold || []).forEach((w) => { const o = split(w); if (WORDS[o.h]) return; o.st = st.id; o.gold = true; WORDS[o.h] = o; }); });
+const goldWords = (st) => (st.gold || []).map((w) => split(w).h).filter((h) => WORDS[h] && WORDS[h].gold);
+const HSKL = {}; if (typeof HSK1 !== "undefined") { HSK1.forEach((h) => { HSKL[h] = 1; }); (typeof HSK2 !== "undefined" ? HSK2 : []).forEach((h) => { if (!HSKL[h]) HSKL[h] = 2; }); }
+const hskTag = (h) => (HSKL[h] ? `<span class="hsk">HSK ${HSKL[h]}</span>` : "");
 const ST = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
 const OPEN = STATIONS.filter((s) => !s.locked);
-const stWords = (st) => st.words.map((w) => split(w).h);
+const stWords = (st) => st.words.map((w) => split(w).h).filter((h) => WORDS[h] && !WORDS[h].gold);
 
 // ───────── storage (per device, optional) ─────────
 const KEY = "m1map.v1";
@@ -29,6 +47,7 @@ function grade(id, ok, hinted, retry) {
   store.ans = store.ans || {}; store.ans[t] = (store.ans[t] || 0) + 1;
   // answers per hour of the day (local time), for the teacher's "when do they practise" view
   const hr = new Date().getHours(); store.hrs = store.hrs || {}; const hd = (store.hrs[t] = store.hrs[t] || {}); hd[hr] = (hd[hr] || 0) + 1;
+  logSkill(id, ok && !hinted && !retry);
   if (REVIEW) {
     // pinyin hint is fine (the exam has pinyin); a retry or a second try on the same day is not
     if (ok && !retry && firstToday) { it.b = Math.max(it.b, 2); it.d = t + INTERVALS[it.b]; }
@@ -42,6 +61,26 @@ function grade(id, ok, hinted, retry) {
   else { it.b = 0; it.d = t; it.w = (it.w || 0) + 1; }
   it.last = t;
   store.items[id] = it; save();
+}
+// ───────── learning data for the teacher (Jane, 2026-12-18) ─────────
+// Kept per day on this device: pages opened, sounds played, sets started, answers by skill (Core and Gold apart).
+// Sent to the school's Sheet only when SYNC.extra is true in data.js (after Code.gs is updated to store it).
+const dayRec = (k) => { const t = today(); store[k] = store[k] || {}; return (store[k][t] = store[k][t] || {}); };
+const skillOf = (id) => { const p = id.split(":")[0]; if (p === "w") { const w = WORDS[id.slice(2)]; return w && w.gold ? "gold" : "word"; }
+  return { f: "grammar", e: "grammar", o: "sentence", l: "listen", r: "read", d: "dictation", t: (WORDS[id.slice(2)] || {}).gold ? "typeGold" : "type" }[p] || p; };
+function logSkill(id, firstRight) { const d = dayRec("sk"); const k = skillOf(id); const v = (d[k] = d[k] || [0, 0]); v[0]++; if (firstRight) v[1]++; }
+function logPlay() { const d = dayRec("pl"); d.n = (d.n || 0) + 1; const pg = (location.hash || "#map").slice(1) || "map"; const k = pg.startsWith("s-") ? pg : pg.split("-")[0]; d[k] = (d[k] || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (typeof markDirty === "function") try { markDirty(); } catch (e) {} }
+function logSet(kind) { const d = dayRec("ss"); d[kind] = (d[kind] || 0) + 1; }
+function logView(h) { const k = !h ? "map" : h.startsWith("s-") ? h : h.startsWith("x-") ? "skill:" + h.split("-")[1] : h.startsWith("p-") ? "station-practice" : h.split("-")[0]; const d = dayRec("vw"); d[k] = (d[k] || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+// the last 7 days with any activity, by date ("2027-01-04"): the Sheet updates each day's row
+function activityDays() {
+  const t = today(); const out = {};
+  for (let d = t - 6; d <= t; d++) {
+    const g = (k) => (store[k] || {})[d] || null;
+    if (!g("vw") && !g("pl") && !g("ss") && !g("sk")) continue;
+    out[new Date(d * 86400000).toISOString().slice(0, 10)] = { views: g("vw") || {}, plays: g("pl") || {}, sets: g("ss") || {}, skills: g("sk") || {} };
+  }
+  return out;
 }
 const known = (h) => item("w:" + h).b >= 2;
 const practised = (h) => item("w:" + h).seen > 0;
@@ -171,12 +210,13 @@ function mapLines() {
 }
 const lineOf = (st) => mapLines().find((z) => z.sts.includes(st)) || ZONES.find((z) => z.id === st.zone);
 function viewMap() {
+  if (!REVIEW && T) return viewMapTerm();
   setTab("map");
   const A = allStats();
   let html = REVIEW ? "" : `<section class="today">
       <div><h2>Daily review</h2>
       <p>10 quick questions, about 5 minutes. They mix this week's focus, recent lessons and earlier weeks, and bring back the words you got wrong.</p>
-      <p class="focus"><span class="label">This week's focus</span> ${FOCUS.stations.map((id) => `<a href="#s-${id}" class="chip">${esc(ST[id].title)}</a>`).join(" ")}<br><span class="en">${esc(FOCUS.why)}</span></p></div>
+      <p class="focus"><span class="label">This week's focus</span> ${FOCUS_IDS.map((id) => `<a href="#s-${id}" class="chip">${esc(ST[id].title)}</a>`).join(" ")}${FOCUS_WHY ? `<br><span class="en">${esc(FOCUS_WHY)}</span>` : ""}</p></div>
       <div class="today-side"><div class="stat"><b>${store.streak}</b><span>day<br>streak</span></div>
       <a class="btn primary" href="#review">Start</a></div>
     </section>`;
@@ -206,22 +246,24 @@ function viewMap() {
 function wordCard(h) {
   const w = WORDS[h]; const k = known(h);
   return `<button type="button" class="word${k ? " known" : ""}" data-h="${esc(h)}" aria-label="${esc(h)}, ${esc(w.e)}">
-    ${SPK_IN}<span class="w-zh">${esc(h)}</span><span class="py w-py">${esc(w.p)}</span><span class="w-en">${esc(w.e)}</span>${k ? '<span class="tick" aria-hidden="true">✓</span>' : ""}</button>`;
+    ${SPK_IN}<span class="w-zh">${esc(h)}</span><span class="py w-py">${esc(w.p)}</span><span class="w-en">${esc(w.e)}</span>${hskTag(h)}${k ? '<span class="tick" aria-hidden="true">✓</span>' : ""}</button>`;
 }
 document.addEventListener("click", (ev) => {
   const c = ev.target.closest(".word"); if (!c) return;
-  c.classList.toggle("open"); speak(c.dataset.h);
+  c.classList.toggle("open"); speak(c.dataset.h); logPlay();
 });
 
 function viewStation(id) {
-  const s = ST[id]; if (!s || s.locked) return viewMap();
+  const s = ST[id]; if (!s) return viewMap();
+  if (s.locked) return s.term ? viewOutline(s) : viewMap();
   setTab("map");
   const z = lineOf(s);
   const ss = stationStats(s);
   let html = `<a class="back" href="#map">← Map</a>
   <header class="st-head" style="--c: var(${z.color})"><span class="line-badge">${esc(z.name)}</span>
-    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p><p class="st-tally">${tally(ss.p, ss.k, ss.n)}</p></header>${doneLine(ss)}
-  <section class="block"><h3>Words</h3>
+    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p>${s.can ? `<p class="can"><span class="label">学完我能 · I can</span> ${esc(s.can)}</p>` : ""}${ss.n ? `<p class="st-tally">${s.term ? '<span class="core-tag">Core</span> ' : ""}${tally(ss.p, ss.k, ss.n)}</p>` : ""}</header>${doneLine(ss)}
+`;
+  if (stWords(s).length) html += `<section class="block"><h3>Words${s.term ? ' <span class="en-h">Core · for class tests</span>' : ""}</h3>
     <p class="hint">Tap a word to see the pinyin and meaning${zhVoice ? " and hear it" : ""}.</p>
     <div class="words">${stWords(s).map(wordCard).join("")}</div>
     ${s.review ? `<p class="also"><span class="label">Also used</span> ${s.review.map((h) => `<button type="button" class="chip word-chip" data-h="${esc(h)}">${SPK_IN}<span class="ct">${esc(h)}</span></button>`).join(" ")}</p>` : ""}
@@ -230,7 +272,8 @@ function viewStation(id) {
   if (s.youzai) html += `<section class="block"><h3>有 or 在? <span class="en-h">Same picture, two sentences</span></h3>${youzaiHTML()}</section>`;
   if (s.errors) html += `<section class="block"><h3>Which one is right?</h3>${s.errors.map((e, i) => errorHTML(e, i)).join("")}</section>`;
   if (s.tip) html += `<section class="block tipbox"><h3>Tip</h3><p>${esc(s.tip)}</p></section>`;
-  html += `<div class="practice"><a class="btn primary" href="#p-${s.id}">Practice this station</a></div>`;
+  html += goldBlock(s);
+  if (ss.n) html += `<div class="practice"><a class="btn primary" href="#p-${s.id}">Practice this station</a>${CAN_LISTEN ? ` <a class="btn ghost" href="#x-ls-s.${s.id}">听力 Listening</a>` : ""} <a class="btn ghost" href="#x-rs-s.${s.id}">读 Reading</a> <a class="btn ghost" href="#x-d-s.${s.id}">听写 Dictation</a></div>`;
   main.innerHTML = html;
   main.querySelectorAll(".frame").forEach(renderBuilder);
   window.scrollTo(0, 0);
@@ -262,7 +305,7 @@ document.addEventListener("click", (ev) => {
 
 function errorHTML(e, i) {
   const opts = shuffle([e.ok, ...e.bad]);
-  return `<div class="err" data-tip="${esc(e.tip)}">${opts.map((o) => { const x = split(o); return `<button type="button" class="opt" data-ok="${o === e.ok}">${esc(x.h)}${x.p ? `<span class="py">${esc(x.p)}</span>` : ""}</button>`; }).join("")}<p class="err-tip" hidden></p></div>`;
+  return `<div class="err" data-tip="${esc(e.tip)}">${opts.map((o) => `<button type="button" class="opt zh" data-ok="${o === e.ok}">${esc(split(o).h)}${split(o).p ? `<span class="py">${esc(split(o).p)}</span>` : ""}</button>`).join("")}<p class="err-tip" hidden></p></div>`;
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest(".err .opt"); if (!b) return;
@@ -273,18 +316,31 @@ document.addEventListener("click", (ev) => {
 });
 
 // ───────── questions ─────────
-function wordQ(h) {
-  const w = WORDS[h]; const st = ST[w.st];
-  const sameZone = Object.values(WORDS).filter((x) => x.h !== h && ST[x.st].zone === st.zone && !ST[x.st].locked);
-  const pool = shuffle(sameZone.length >= 3 ? sameZone : Object.values(WORDS).filter((x) => x.h !== h));
-  const dist = []; for (const x of pool) { if (dist.length === 3) break; if (!dist.some((d) => d.e === x.e) && x.e !== w.e) dist.push(x); }
+// Distractors. When the options are in characters, they have the same number of characters as the answer
+// (Jane, 2026-12-18): a listener can't pick the answer just by counting syllables.
+const nch = (h) => [...h.replace(/[…·（）()]/g, "")].length;
+function distractors(w, sameLen) {
+  const st = ST[w.st]; const all = Object.values(WORDS).filter((x) => x.h !== w.h && !ST[x.st].locked);
+  const sameZone = all.filter((x) => ST[x.st].zone === st.zone);
+  const tiers = sameLen ? [sameZone.filter((x) => nch(x.h) === nch(w.h)), all.filter((x) => nch(x.h) === nch(w.h)), sameZone, all] : [sameZone, all];
+  const dist = [];
+  for (const pool of tiers) { for (const x of shuffle(pool)) { if (dist.length === 3) break; if (x.e !== w.e && !dist.some((d) => d.e === x.e || d.h === x.h)) dist.push(x); } if (dist.length === 3) break; }
+  return dist;
+}
+function wordQ(h, forceType) {
+  const w = WORDS[h];
   const types = ["meaning", "reverse"]; types.push(zhVoice ? "listen" : "pinyin");
-  const type = types[Math.floor(Math.random() * types.length)];
+  let type = forceType || types[Math.floor(Math.random() * types.length)];
+  // too few words of the same length (e.g. 公共汽车): ask for the meaning instead, so length gives nothing away
+  const sameLenN = Object.values(WORDS).filter((x) => x.h !== h && !ST[x.st].locked && nch(x.h) === nch(h) && x.e !== w.e).length;
+  if (type !== "meaning" && sameLenN < 3) type = type === "listen" ? "listen-meaning" : "meaning";
+  const dist = distractors(w, type !== "meaning" && type !== "listen-meaning");
   const opts = shuffle([w, ...dist]);
   const base = { id: "w:" + h, answer: w };
   if (type === "meaning") return { ...base, kind: "What does this mean?", en: "", hintPy: w.p, prompt: `<span class="q-zh">${esc(h)}</span>`, opts: opts.map((o) => ({ t: o.e, ok: o === w })) };
   if (type === "reverse") return { ...base, kind: "Which word means this?", en: "", prompt: `<span class="q-en">${esc(w.e)}</span>`, opts: opts.map((o) => ({ t: o.h, p: o.p, zh: true, ok: o === w })) };
   if (type === "pinyin") return { ...base, kind: "Pick the characters for this pinyin", en: "", noHint: true, prompt: `<span class="q-py">${esc(w.p)}</span>`, opts: opts.map((o) => ({ t: o.h, p: o.p, zh: true, ok: o === w })) };
+  if (type === "listen-meaning") return { ...base, kind: "Listen and pick the meaning", en: "", listen: h, prompt: `<button type="button" class="btn ghost play" data-say="${esc(h)}">${SPK_SVG} Play again</button>`, opts: opts.map((o) => ({ t: o.e, ok: o === w })) };
   return { ...base, kind: "Listen and pick the word", en: "", listen: h, prompt: `<button type="button" class="btn ghost play" data-say="${esc(h)}">${SPK_SVG} Play again</button>`, opts: opts.map((o) => ({ t: o.h, p: o.p, zh: true, ok: o === w })) };
 }
 function grammarQ(sid, kind, i) {
@@ -307,10 +363,10 @@ function priority(ids) { // due first, then never-tried before tried, weakest fi
   return shuffle(ids).sort((a, b) => { const A = item(a), B = item(b); const da = A.d <= t ? 0 : 1, db = B.d <= t ? 0 : 1; return da - db || (A.seen > 0) - (B.seen > 0) || A.b - B.b; });
 }
 function buildReview() {
-  const recent = OPEN.filter((s) => s.week >= CURRENT_WEEK - 2);
-  const mid = OPEN.filter((s) => s.week > 0 && s.week < CURRENT_WEEK - 2);
+  const recent = OPEN.filter((s) => s.week >= NOWWK - 2);
+  const mid = OPEN.filter((s) => s.week > 0 && s.week < NOWWK - 2);
   const old = OPEN.filter((s) => s.week === 0);
-  const focus = FOCUS.stations.map((id) => ST[id]).filter((s) => s && !s.locked);
+  const focus = FOCUS_IDS.map((id) => ST[id]).filter((s) => s && !s.locked);
   const used = new Set();
   const take = (sts, n) => { const ids = priority(sts.flatMap(stWords).map((h) => "w:" + h)).filter((id) => !used.has(id)).slice(0, n); ids.forEach((id) => used.add(id)); return ids.map((id) => id.slice(2)); };
   const qs = [...take(focus, 3), ...take(recent, 2), ...take(mid, old.length ? 2 : 4), ...take(old, 2)].map(wordQ);
@@ -392,7 +448,7 @@ function finishOrder(ok) {
 
 // ───────── quiz runner ─────────
 let quiz = null;
-function startQuiz(qs, mode, sid) { quiz = { qs, i: 0, right: 0, mode, sid, wrong: [] }; showQ(); }
+function startQuiz(qs, mode, sid) { quiz = { qs, i: 0, right: 0, mode, sid, wrong: [] }; logSet(mode === "station" ? "station" : mode); showQ(); }
 document.addEventListener("click", (ev) => {
   if (ev.target.id !== "hint" || !quiz) return;
   quiz.qs[quiz.i].hinted = true; document.querySelector(".quiz").classList.add("hinted");
@@ -401,23 +457,24 @@ document.addEventListener("click", (ev) => {
 });
 function showQ() {
   const q = quiz.qs[quiz.i];
-  const back = quiz.mode === "station" ? `#s-${quiz.sid}` : (quiz.mode === "final" || quiz.mode === "test") ? "#final" : quiz.mode === "fix" || quiz.mode === "new" ? "#progress" : "#map";
+  const back = quiz.back || (quiz.mode === "station" ? `#s-${quiz.sid}` : (quiz.mode === "final" || quiz.mode === "test") ? "#final" : quiz.mode === "fix" || quiz.mode === "new" ? "#progress" : "#map");
   main.innerHTML = `<a class="back" href="${back}">← Leave</a>
   <section class="quiz">
     <div class="q-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${quiz.qs.length}" aria-valuenow="${quiz.i}"><i style="width:${(quiz.i / quiz.qs.length) * 100}%"></i></div>
     <p class="q-count">${quiz.i + 1} / ${quiz.qs.length}</p>
     <h2 class="q-kind">${esc(q.kind)} <span class="en-h">${esc(q.en)}</span></h2>
     <div class="q-prompt">${q.prompt}</div>
-    ${q.type === "order" ? '<div class="q-order"></div>' : ""}<div class="q-opts">${q.opts.map((o, j) => `<button type="button" class="opt${o.zh ? " zh" : ""}" data-j="${j}">${esc(o.t)}${o.p ? `<span class="opt-py">${esc(o.p)}</span>` : ""}</button>`).join("")}</div>
+    ${q.type === "order" ? '<div class="q-order"></div>' : ""}${q.type === "type" ? `<div class="q-type"><input id="tin" type="text" lang="zh-CN" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type here (pinyin input)" aria-label="Type the characters"><button type="button" class="btn primary" id="tcheck">Check</button></div>` : ""}<div class="q-opts">${q.opts.map((o, j) => `<button type="button" class="opt${o.zh ? " zh" : ""}" data-j="${j}">${esc(o.t)}${o.p ? `<span class="opt-py">${esc(o.p)}</span>` : ""}</button>`).join("")}</div>
     ${!q.noHint && (q.hintPy || q.type === "order" || q.opts.some((o) => o.p)) ? `<button type="button" class="btn ghost small hint-btn" id="hint">Show pinyin (hint)</button>` : ""}
     ${q.hintPy ? `<p class="q-hintpy" hidden>${esc(q.hintPy)}</p>` : ""}
     <div class="q-feedback" aria-live="polite"></div>
   </section>`;
   if (q.type === "order") renderOrder();
   if (q.listen) setTimeout(() => speak(q.listen), 250);
+  if (q.type === "type") setTimeout(() => { const i = document.getElementById("tin"); if (i) i.focus(); }, 50);
 }
 document.addEventListener("click", (ev) => {
-  const p = ev.target.closest("[data-say]"); if (p) { speak(p.dataset.say); return; }
+  const p = ev.target.closest("[data-say]"); if (p) { speak(p.dataset.say); logPlay(); return; }
   const b = ev.target.closest(".q-opts .opt"); if (!b || !quiz) return;
   const q = quiz.qs[quiz.i]; const o = q.opts[+b.dataset.j];
   document.querySelectorAll(".q-opts .opt").forEach((x, j) => { x.disabled = true; if (q.opts[j].ok) x.classList.add("right"); });
@@ -425,7 +482,7 @@ document.addEventListener("click", (ev) => {
   grade(q.id, o.ok, q.hinted); if (quiz.mode === "test") logTest(o.ok); const hb = document.getElementById("hint"); if (hb) hb.remove(); if (o.ok) quiz.right++; else quiz.wrong.push(q);
   let fb = o.ok ? `<p class="fb-ok">Correct!</p>` : `<p class="fb-no">Not quite.</p>`;
   if (q.answer) fb += `<p class="fb-word">${spk(q.answer.h)}<span class="zh">${esc(q.answer.h)}</span> <span class="py-always">${esc(q.answer.p)}</span> · ${esc(q.answer.e)}</p>`;
-  if (q.after) fb += `<p class="fb-word"><span class="zh">${esc(q.after)}</span></p>`;
+  if (q.after) fb += `<p class="fb-word">${q.listen || q.sayAfter ? spk(q.after) : ""}<span class="zh">${esc(q.after)}</span>${q.hintPy && (q.listen || q.sayAfter) ? `<br><span class="py-always">${esc(q.hintPy)}</span>` : ""}</p>`;
   const last = quiz.i === quiz.qs.length - 1;
   fb += `<button type="button" class="btn primary next">${last ? "See results" : "Next"}</button>`;
   $(".q-feedback").innerHTML = fb; $(".next").focus();
@@ -445,7 +502,7 @@ document.addEventListener("click", (ev) => {
     store.reviews++; save();
   }
   const n = quiz.qs.length, r = quiz.right;
-  const back = quiz.mode === "station" ? `#s-${quiz.sid}` : (quiz.mode === "final" || quiz.mode === "test") ? "#final" : quiz.mode === "fix" || quiz.mode === "new" ? "#progress" : "#map";
+  const back = quiz.back || (quiz.mode === "station" ? `#s-${quiz.sid}` : (quiz.mode === "final" || quiz.mode === "test") ? "#final" : quiz.mode === "fix" || quiz.mode === "new" ? "#progress" : "#map");
   main.innerHTML = `<section class="done">
     <h2>${r}/${n}</h2>
     <p>${r === n ? "All correct!" : r >= n * 0.7 ? "Well done." : "Good effort. The words you missed will come back in your next review."}</p>
@@ -454,7 +511,7 @@ document.addEventListener("click", (ev) => {
     ${quiz.mode === "station" ? (() => { const ss = stationStats(ST[quiz.sid]); return `<p class="hint">This station: ${tally(ss.p, ss.k, ss.n)}${ss.p < ss.n ? ". The next set starts with the ones you haven't practiced yet." : ""}</p>${doneLine(ss)}`; })() : ""}
     ${quiz.mode === "test" ? `<p class="lock">Today's ${quiz.kind === "g" ? "grammar" : "sentence"} test is saved: <b>${r}/${n}</b>. ${SYNC_ON ? "It is saved for your teacher automatically." : "Your teacher sees it when you press Send to teacher on My progress."}</p>` : lockLine()}
     ${quiz.mode === "fix" ? `<p class="lock">Done for today. Tomorrow, get these right on the first try and they count as learned.</p>` : ""}
-    <div class="done-actions">${quiz.mode === "station" ? `<button type="button" class="btn primary" id="again" data-sid="${esc(quiz.sid)}">Practice another set</button> <a class="btn ghost" href="${back}">Back to station</a>` : `<a class="btn primary" href="${back}">${quiz.mode === "final" || quiz.mode === "test" ? "Back to final review" : back === "#progress" ? "Back to My progress" : "Back to map"}</a>`}</div>
+    <div class="done-actions">${quiz.mode === "station" ? `<button type="button" class="btn primary" id="again" data-sid="${esc(quiz.sid)}">Practice another set</button> <a class="btn ghost" href="${back}">Back to station</a>` : `<a class="btn primary" href="${back}">${quiz.mode === "skill" ? (back.startsWith("#s-") ? "Back to station" : "Back to Practice") : quiz.mode === "final" || quiz.mode === "test" ? "Back to final review" : back === "#progress" ? "Back to My progress" : "Back to map"}</a>`}</div>
   </section>`;
   quiz = null;
 });
@@ -497,12 +554,11 @@ function restoreCode(code) {
   for (const kv of parts[6].split(",").filter(Boolean)) { const k = kv.lastIndexOf("="); put(kv.slice(0, k), kv.slice(k + 1)); }
   const flags = {}; (parts[7] || "").split(",").filter(Boolean).forEach((h) => { flags[h] = true; });
   const tests = Object.assign({}, store.tests || {}, testsFromCode(parts[8]));
-  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, hrs: store.hrs || {}, cls: store.cls, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
+  store = { items, flags, tests, ans: store.ans || {}, sec: store.sec || {}, hrs: store.hrs || {}, vw: store.vw || {}, pl: store.pl || {}, ss: store.ss || {}, sk: store.sk || {}, cls: store.cls, streak: +parts[2] || 0, reviews: +parts[3] || 0, lastDay: Number.isFinite(+parts[4]) ? +parts[4] : -1, pinyin: store.pinyin };
   save();
 }
 const wChip = (h) => { const w = WORDS[h] || { p: "", e: "" }; return `<span class="wchip">${spk(h)}<span class="zh">${esc(h)}</span><span class="py">${esc(w.p)}</span><span class="en">${esc(w.e)}</span></span>`; };
 // ───────── exam review (MODE "review") ─────────
-const dayOf = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 86400000); };
 // Exam day per class: the class comes from the teacher's Classes tab (sent back after each save).
 const myExam = () => { if (typeof EXAM === "undefined") return null; const c = (EXAM.classes || {})[store.cls || ""]; if (c) return c;
   const cs = Object.values(EXAM.classes || {}); return cs.length && cs.every((x) => x.day === cs[0].day) ? cs[0] : null; };
@@ -527,7 +583,10 @@ function examStats() {
   let tot = 0, got = 0; all.forEach((id) => { const x = wt(id); tot += x; if (knownId(id)) got += x; });
   return { units, all, owner, wt, ready: tot ? Math.round((got / tot) * 100) : 0 };
 }
-const qOf = (id) => { if (id.startsWith("w:")) return wordQ(id.slice(2)); if (id.startsWith("o:")) return orderQ(id); const [k, sid, i] = id.split(":"); return grammarQ(sid, k, +i); };
+const qOf = (id) => {
+  if (id.startsWith("w:")) return wordQ(id.slice(2)); if (id.startsWith("o:")) return orderQ(id);
+  if (id.startsWith("l:")) return listenSentQ(id); if (id.startsWith("r:")) return readSentQ(id); if (id.startsWith("t:")) return typeQ(id); if (id.startsWith("d:")) return dictQ(id);
+  const [k, sid, i] = id.split(":"); return grammarQ(sid, k, +i); };
 // items to fix: practised but not learned yet, last-answered-wrong first
 const fixIds = (es) => es.all.filter((id) => item(id).seen > 0 && item(id).b < 2);
 function buildFix() {
@@ -651,7 +710,7 @@ function syncPayload() {
   return { action: "save", secret: sync.auth.secret, map: MAPID, day: isoOf(t), ready: es ? es.ready : "", goal: p ? p.target : "",
     units: es ? es.units.map((u) => `${u.label.split(" · ")[0]} ${u.k}/${u.n}`).join(" · ") : "",
     fix: es ? fixIds(es).length : "", notPractised: es ? es.all.filter((id) => !(item(id).seen > 0)).length : "",
-    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), hours: (store.hrs || {})[t] || {}, code: makeCode() };
+    learned: A.k, practised: A.p, total: A.n, testAvg: s.avg === null ? "" : s.avg, tests, answersToday: (store.ans || {})[t] || 0, minutesToday: minutesToday(), hours: (store.hrs || {})[t] || {}, code: makeCode(), ...(SYNC.extra ? { activity: activityDays() } : {}) };
 }
 function pushNow(keepalive) {
   if (!SYNC_ON || !sync.auth || !sync.dirty || sync.state === "saving") return;
@@ -814,7 +873,21 @@ function viewProgress(msg) {
   params.set(ENTRY.practise, `Wrong: ${wrongW.join("、") || "none"} | Settling: ${settlingW.join("、") || "none"}`);
   if (ENTRY.wrong) params.set(ENTRY.wrong, wrongW.join("、") || "none");
   if (ENTRY.pending) params.set(ENTRY.pending, settlingW.join("、") || "none");
-  const formUrl = FORM + "?" + params.toString();
+  const formUrl = FORM && !SYNC_ON ? FORM + "?" + params.toString() : "";
+  const H = hskRoute();
+  const tOpen = OPEN.filter((s) => s.term); const tSt = tOpen.map(stationStats);
+  const tk = tSt.reduce((a, x) => a + x.k, 0), tp = tSt.reduce((a, x) => a + x.p, 0), tn = tSt.reduce((a, x) => a + x.n, 0);
+  const G = goldStats(tOpen);
+  const sk = (pre) => { const ids = Object.keys(store.items).filter((id) => id.startsWith(pre)); return { p: ids.filter(seenId).length, k: ids.filter(knownId).length }; };
+  const L = sk("l:"), R = sk("r:"), Ty = sk("t:"), Dc = sk("d:");
+  const termBlock = T ? `<section class="block"><h3>${esc(T.zh)} · ${esc(T.name)}</h3>
+    ${tOpen.length ? `<ul class="plist exam"><li><span class="pname"><span class="zh"><span class="core-tag">Core</span></span><span class="en">class tests · ${tOpen.length} station${tOpen.length > 1 ? "s" : ""} open</span></span><span class="bar">${meter2(tk, tp, tn)}${tally(tp, tk, tn)}</span><span>${tn && tk === tn ? "✓" : ""}</span></li>
+    ${G.n ? `<li><span class="pname"><span class="zh"><span class="gold-tag">Gold · HSK</span></span><span class="en">extra words</span></span><span class="bar">${meter2(G.k, G.p, G.n)}${tally(G.p, G.k, G.n)}</span><span>${G.n && G.k === G.n ? "✓" : ""}</span></li>` : ""}</ul>` : `<p class="hint">${nowLine()}</p>`}
+    <p class="hint">Skills practised this year: listening ${L.p} (learned ${L.k}) · reading ${R.p} (learned ${R.k}) · typing words ${Ty.p} (learned ${Ty.k}) · dictation ${Dc.p} (learned ${Dc.k}). <a href="#final">Practise by skill →</a></p></section>` : "";
+  const hskBlock = H ? `<section class="block"><h3>HSK route</h3>
+    <ul class="plist exam"><li><span class="pname"><span class="zh">HSK 1</span><span class="en">300 words</span></span><span class="bar">${meter2(H.h1.k, H.h1.p, H.h1.n)}${tally(H.h1.p, H.h1.k, H.h1.n)}</span><span>${H.h1.k === H.h1.n ? "✓" : ""}</span></li>
+    <li><span class="pname"><span class="zh">HSK 2</span><span class="en">${H.h2.n} words (HSK 1 + 2)</span></span><span class="bar">${meter2(H.h2.k, H.h2.p, H.h2.n)}${tally(H.h2.p, H.h2.k, H.h2.n)}</span><span>${H.h2.k === H.h2.n ? "✓" : ""}</span></li></ul>
+    <p class="hint">Every HSK 1 and HSK 2 word has a place on your map: in the Core words, the Gold words, or the HSK basics station. ${H.h2.n - H.h2.k} words to go for HSK 2${H.h1.n - H.h1.k ? `, ${H.h1.n - H.h1.k} of them for HSK 1` : ""}. Words in stations that are not open yet come later this term.</p></section>` : "";
   main.innerHTML = `<section class="block"><h2>My progress</h2>
     <div class="tiles"><div class="tile"><b>${A.p}</b><span>Practiced</span></div>
     <div class="tile"><b>${A.k}</b><span>Learned</span></div>
@@ -824,17 +897,18 @@ function viewProgress(msg) {
     <p class="hint"><b>Practiced</b> = you have answered it. <b>Learned</b> = you got it right on two different days, so it really stays in your memory. <b>Total</b> = all the words, grammar points and sentences. A station is mastered when you have learned 80% of it.</p>
     ${lockLine()}
   </section>
-  ${FORM ? `  <section class="block"><h3>Send to your teacher</h3>
+  ${termBlock}${hskBlock}${syncBlock()}
+  ${formUrl ? `<section class="block"><h3>Send to your teacher</h3>
     <p class="hint">The form opens with your progress already filled in. Sign in with your school account, check it, then press Submit.</p>
     <a class="btn primary" id="send" href="${esc(formUrl)}" target="_blank" rel="noopener">Send to teacher</a>
-  </section>` : `<section class="block"><h3>Send to your teacher</h3><p class="hint">Coming soon. For now, copy your progress code below and send it when your teacher asks.</p></section>`}
-  <section class="block"><h3>My progress code</h3>
+  </section>` : ""}
+  <details class="block more"${msg ? " open" : ""}><summary>My progress code</summary>
     <p class="hint">Your progress is saved only in this browser. Keep this code: it brings your progress back on a new device or browser.</p>
     <div class="code"><code id="pcode" style="font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;max-height:4.6em;overflow:auto">${esc(code)}</code><button type="button" class="btn ghost small" id="copy">Copy</button></div>
     <p class="hint" style="margin-top:12px">New computer or lost your progress? Paste your code here (or ask your teacher for your last code):</p>
     <div class="code"><input id="rcode" type="text" placeholder="M1.…" style="flex:1;min-width:220px;font:inherit;padding:6px 8px;border:1px solid var(--line, #d1d5db);border-radius:6px"><button type="button" class="btn ghost small" id="restore">Restore</button></div>
     ${msg ? `<p class="hint" role="status" style="margin-top:8px"><b>${esc(msg)}</b></p>` : ""}
-  </section>
+  </details>
   ${wrongW.length || settlingW.length ? `<section class="block"><h3>Words to practice</h3>
     ${wrongW.length ? `<p class="hint"><b>Got wrong last time</b> (${wrongW.length})</p><div class="wlist">${wrongW.map(wChip).join("")}</div>` : ""}
     ${settlingW.length ? `<p class="hint" style="margin-top:8px"><b>Right once, get it right again on another day</b> (${settlingW.length})</p><div class="wlist">${settlingW.map(wChip).join("")}</div>` : ""}
@@ -905,7 +979,7 @@ function viewFinal() {
     ${os.length ? `<a class="btn primary" href="#fo-${fin.oz}">Start: ${Math.min(10, os.length)} sentences</a>` : '<p class="hint">No sentences in this unit yet.</p>'}
   </section>`;
 }
-function viewFinalKeep() { const y = window.scrollY; viewFinal(); window.scrollTo(0, y); }
+function viewFinalKeep() { if (!REVIEW) return viewPracticeKeep(); const y = window.scrollY; viewFinal(); window.scrollTo(0, y); }
 document.addEventListener("click", (ev) => {
   const f = ev.target.closest("[data-flag]");
   if (f) { const h = f.dataset.flag; if (store.flags[h]) delete store.flags[h]; else store.flags[h] = true; save(); return viewFinalKeep(); }
@@ -918,7 +992,268 @@ const buildFinalWords = (z) => priority(zoneWords(z).filter(needsWork).map((h) =
 const buildFinalOrder = (z) => priority(sentItems(zoneStations(z))).slice(0, 10).map(orderQ);
 const buildFinalGrammar = (z) => priority(grammarItems(zoneStations(z)).map(idOf)).slice(0, 10).map(qOf);
 
+// ───────── Semester 2: calendar, semester map, outline pages (Jane, 2026-12-18) ─────────
+const T = typeof TERM !== "undefined" ? TERM : null;
+const fmtDay = (iso, wd) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { ...(wd ? { weekday: "short" } : {}), day: "numeric", month: "short", timeZone: "UTC" });
+function termNow() {
+  if (!T) return null;
+  const t = TODAY;
+  const br = T.breaks.find((b) => dayOf(b.from) <= t && t <= dayOf(b.to)) || null;
+  const wk = T.weeks.filter((w) => dayOf(w.from) <= t && t < dayOf(w.from) + 7).pop() || null;
+  return { br, wk, before: t < dayOf(T.start), after: t > dayOf(T.end) };
+}
+// Internal week numbers: Semester 1 = 1–16, Semester 2 = 100 + week. Before Semester 2 starts: 100.
+const NOWWK = (() => { if (!T) return CURRENT_WEEK; const past = T.weeks.filter((w) => dayOf(w.from) <= TODAY); return 100 + (past.length ? past[past.length - 1].n : 0); })();
+const termSts = STATIONS.filter((s) => s.term);
+const curSts = () => termSts.filter((s) => s.week === NOWWK);
+const FOCUS_IDS = (typeof FOCUS !== "undefined" && FOCUS.auto === false && (FOCUS.stations || []).length)
+  ? FOCUS.stations
+  : OPEN.filter((s) => s.week > 0).sort((a, b) => b.week - a.week).slice(0, 3).map((s) => s.id);
+const FOCUS_WHY = (typeof FOCUS !== "undefined" && FOCUS.why) || ((ST[FOCUS_IDS[0]] || {}).can || "");
+const CAN_LISTEN = "speechSynthesis" in window;
+const goldStats = (sts) => { const ids = [...new Set(sts.flatMap(goldWords))].map((h) => "w:" + h); return { k: ids.filter(knownId).length, p: ids.filter(seenId).length, n: ids.length }; };
+const soonPill = (s) => s.soon === "content" ? "Opens this week" : `Opens ${fmtDay(s.opens, true)}`;
+const gramChips = (s) => (s.grammar || []).map((g) => `<span class="gchip">${esc(g)}</span>`).join(" ");
+
+function termStrip() {
+  // one cell per teaching week, coloured by the unit that opens that week; breaks in between
+  const n = termNow(); const cells = []; const zc = (z) => (ZONES.find((x) => x.id === z) || {}).color || "--rule";
+  const items = [...T.weeks.map((w) => ({ w, d: dayOf(w.from) })), ...T.breaks.map((b) => ({ b, d: dayOf(b.from) }))].sort((a, b) => a.d - b.d);
+  items.forEach((it) => {
+    if (it.b) { const now = n && n.br === it.b; cells.push(`<li class="tcell brk${now ? " now" : ""}" title="${esc(it.b.name)} · ${esc(fmtDay(it.b.from))}–${esc(fmtDay(it.b.to))}"><span>${esc(it.b.zh)}</span></li>`); return; }
+    const w = it.w; const sts = termSts.filter((s) => s.week === 100 + w.n); const z = sts.length ? sts[0].zone : null;
+    const done = sts.length && sts.every((s) => !s.locked && stationStats(s).mastered); const now = n && n.wk === w;
+    cells.push(`<li class="tcell${now ? " now" : ""}${done ? " done" : ""}" style="--c: var(${z ? zc(z) : "--rule"})" title="Week ${w.n} · ${esc(fmtDay(w.from))}${sts.length ? " · " + esc(sts.map((s) => s.title).join(" · ")) : w.note ? " · " + esc(w.note) : ""}"><span>${w.n}</span></li>`);
+  });
+  const zones = ZONES.filter((z) => z.term);
+  return `<ol class="tstrip" aria-label="Weeks of ${esc(T.name)}">${cells.join("")}</ol>
+    <p class="tlegend">${zones.map((z) => `<span style="--c: var(${z.color})"><i></i>${esc(z.zh)} <span class="en">${esc(z.name)}</span></span>`).join("")}</p>`;
+}
+function nowLine() {
+  const n = termNow(); if (!n) return "";
+  if (n.before) return `<b>${esc(T.zh)} starts ${esc(fmtDay(T.start, true))}.</b> Here is the whole term. Each station opens in its week.`;
+  if (n.after) return `<b>${esc(T.zh)} is finished.</b> Well done!`;
+  if (n.br) return `<b>${esc(n.br.zh)} · ${esc(n.br.name)}</b> until ${esc(fmtDay(n.br.to, true))}. A good time to review.`;
+  if (n.wk) { const c = curSts(); return `<b>Week ${n.wk.n}</b> · ${c.length ? c.map((s) => esc(s.title)).join(" · ") : esc(n.wk.note || "Review")}`; }
+  return "";
+}
+function nowCard(s) {
+  if (s.locked) return `<div class="nowcard soon"><div><span class="stop-title">${esc(s.title)}</span> <span class="en">${esc(s.en)}</span></div><p class="hint">${s.soon === "content" ? "Your teacher is adding this station. Check back soon." : esc(soonPill(s))}</p></div>`;
+  const ss = stationStats(s); const gs = goldStats([s]);
+  return `<a class="nowcard" href="#s-${s.id}" style="--c: var(${(lineOf(s) || {}).color || "--accent"})">
+    <div><span class="stop-title">${esc(s.title)}</span> <span class="en">${esc(s.en)} · ${esc(s.when)}</span></div>
+    ${s.can ? `<p class="can">${esc(s.can)}</p>` : ""}
+    <div class="two"><div><span class="core-tag">Core</span> ${meter2(ss.k, ss.p, ss.n, ss.once)}${tally(ss.p, ss.k, ss.n)}</div>
+    ${gs.n ? `<div><span class="gold-tag">Gold · HSK</span> ${meter2(gs.k, gs.p, gs.n)}${tally(gs.p, gs.k, gs.n)}</div>` : ""}</div></a>`;
+}
+function termLine(z) {
+  const sts = termSts.filter((s) => s.zone === z.id).sort((a, b) => a.week - b.week);
+  let h = `<section class="line" style="--c: var(${z.color})"><h3 class="line-name"><span class="line-badge">${esc(z.zh)}</span><span class="en">${esc(z.name)}</span></h3><ol class="stops">`;
+  sts.forEach((s) => {
+    if (s.locked) {
+      h += `<li class="stop locked"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body"><span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)} · ${esc(s.when)}</span>
+        ${s.can ? `<span class="can">${esc(s.can)}</span>` : ""}<span>${gramChips(s)}</span>
+        <span class="pill">${esc(soonPill(s))} · Core ${s.plan ? s.plan.core : "?"} words${s.plan && s.plan.gold ? ` · Gold ${s.plan.gold}` : ""}</span></div></a></li>`;
+      return;
+    }
+    const ss = stationStats(s); const gs = goldStats([s]); const now = s.week === NOWWK;
+    const state = ss.mastered ? "mastered" : ss.started ? "started" : "new";
+    const label = now ? "Learning now" : ss.mastered ? "Mastered" : ss.started ? "Learning" : "Not practised yet";
+    h += `<li class="stop ${state}${now ? " nowstop" : ""}"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body">
+      <span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)} · ${esc(s.when)}</span>
+      ${meter2(ss.k, ss.p, ss.n, ss.once)}
+      <span class="pill ${state}">${label} · Core ${tallyTxt(ss.p, ss.k, ss.n)}${gs.n ? ` · Gold ${gs.k}/${gs.n}` : ""}</span></div></a></li>`;
+  });
+  return h + `</ol></section>`;
+}
+function viewMapTerm() {
+  setTab("map");
+  const A = allStats();
+  const cur = curSts();
+  // The map comes first (Jane, 2026-12-18): no Daily review card here. Daily review stays in the menu.
+  let html = `${syncBanner()}${lockLine()}`;
+  html += `<section class="block term"><h2>${esc(T.zh)} · ${esc(T.name)}</h2><p class="hint">${nowLine()}</p>${termStrip()}</section>`;
+  if (cur.length) html += `<section class="block"><h3>在学 · Learning now</h3><div class="nowcards">${cur.map(nowCard).join("")}</div>
+    <p class="hint"><span class="core-tag">Core</span> = for class tests. <span class="gold-tag">Gold · HSK</span> = extra HSK 1 and HSK 2 words on the same topic.</p></section>`;
+  html += `<h3 class="sec-h">这学期 · This term <span class="en-h">Opens week by week</span></h3>`;
+  ZONES.filter((z) => z.term).forEach((z) => { html += termLine(z); });
+  const older = newestUnits(ZONES.filter((z) => !z.term).map((z) => ({ ...z, sts: STATIONS.filter((s) => s.zone === z.id && !s.locked) })), (z) => z.sts);
+  const os = older.flatMap((z) => z.sts).map(stationStats); const ok = os.reduce((a, x) => a + x.k, 0), op = os.reduce((a, x) => a + x.p, 0), on = os.reduce((a, x) => a + x.n, 0);
+  html += `<details class="block older"><summary><b>学过 · Learned before</b> <span class="en">Semester 1 and the HSK words · ${tallyTxt(op, ok, on)}</span></summary>`;
+  older.forEach((z) => {
+    html += `<section class="line" style="--c: var(${z.color})"><h3 class="line-name"><span class="line-badge">${esc(z.name)}</span><span class="en zh">${esc(z.zh)}</span></h3><ol class="stops">`;
+    newestFirst(z.sts).forEach((s) => { const ss = stationStats(s); const state = ss.mastered ? "mastered" : ss.started ? "started" : "new";
+      html += `<li class="stop ${state}"><a href="#s-${s.id}"><span class="dot" aria-hidden="true"></span><div class="stop-body"><span class="stop-title">${esc(s.title)}</span><span class="en">${esc(s.en)} · ${esc(s.when)}</span>${meter2(ss.k, ss.p, ss.n, ss.once)}<span class="pill ${state}">${ss.mastered ? "Mastered" : ss.started ? "Learning" : "Not practised yet"} · ${tallyTxt(ss.p, ss.k, ss.n)}</span></div></a></li>`; });
+    html += `</ol></section>`;
+  });
+  html += `</details>`;
+  html += A.p ? `<p class="hint">All open stations: ${tally(A.p, A.k, A.n)}</p>` : "";
+  main.innerHTML = html;
+}
+function viewOutline(s) {
+  setTab("map");
+  const z = lineOf(s);
+  main.innerHTML = `<a class="back" href="#map">← Map</a>
+  <header class="st-head" style="--c: var(${z.color})"><span class="line-badge">${esc(z.zh || z.name)}</span>
+    <h2>${esc(s.title)}</h2><p class="en">${esc(s.en)} · ${esc(s.when)}</p>${s.can ? `<p class="can"><span class="label">学完我能 · I will be able to</span> ${esc(s.can)}</p>` : ""}</header>
+  <section class="block"><h3>New grammar</h3><p>${gramChips(s) || "–"}</p>
+    <p class="hint">${s.plan ? `Core: ${s.plan.core} words${s.plan.gold ? ` · Gold (HSK): ${s.plan.gold} words` : ""}. ` : ""}${s.soon === "content" ? "Your teacher is adding this station. Check back soon." : `This station opens on ${esc(fmtDay(s.opens, true))}.`}</p></section>`;
+  window.scrollTo(0, 0);
+}
+function goldBlock(s) {
+  const gw = goldWords(s); if (!gw.length) return "";
+  const gs = goldStats([s]);
+  return `<section class="block goldbox"><h3>Gold · HSK <span class="en-h">Extra words, not in class tests</span></h3>
+    <p class="hint">Want to take HSK 1 or 2? Learn these too. ${s.words.length ? "They are HSK words on the same topic. " : ""}${tally(gs.p, gs.k, gs.n)}</p>
+    <div class="words">${gw.map(wordCard).join("")}</div>
+    <p class="practice-row"><a class="btn ghost small" href="#x-gw-s.${s.id}">Practise Gold words</a> <a class="btn ghost small" href="#x-gt-s.${s.id}">${CAN_LISTEN ? "Listen &amp; type" : "Type"} Gold words</a></p></section>`;
+}
+
+// ───────── Practice by unit and skill (learn mode) ─────────
+// groups: this week · each open unit · Semester 1 · HSK words · all. "s.<id>" = one station.
+function pgroups() {
+  const g = [];
+  const cur = curSts().filter((s) => !s.locked);
+  if (cur.length) g.push({ id: "week", name: "This week", zh: "本周", sts: cur });
+  ZONES.filter((z) => z.term).forEach((z) => { const sts = OPEN.filter((s) => s.zone === z.id); if (sts.length) g.push({ id: z.id, name: z.name, zh: z.zh, sts }); });
+  const s1 = OPEN.filter((s) => !s.term && s.week > 0); if (s1.length) g.push({ id: "s1", name: "Semester 1", zh: "上学期", sts: s1 });
+  const ly = OPEN.filter((s) => !s.term && s.week === 0); if (ly.length) g.push({ id: "y", name: "HSK words", zh: "HSK 词库", sts: ly });
+  g.push({ id: "all", name: "Everything", zh: "全部", sts: OPEN.slice() });
+  return g;
+}
+const pgroup = (id) => { if (id && id.startsWith("s.") && ST[id.slice(2)] && !ST[id.slice(2)].locked) { const s = ST[id.slice(2)]; return { id, name: s.en, zh: s.title, sts: [s] }; } const g = pgroups(); return g.find((x) => x.id === id) || g[0]; };
+const prac = { z: null, gold: false };
+// item ids for each skill
+const sentOf = (sts) => sentItems(sts);
+const skillIds = {
+  w: (sts) => [...new Set(sts.flatMap(stWords))].map((h) => "w:" + h),
+  gw: (sts) => [...new Set(sts.flatMap(goldWords))].map((h) => "w:" + h),
+  g: (sts) => grammarItems(sts).map(idOf),
+  o: (sts) => sentOf(sts),
+  ls: (sts) => sentOf(sts).map((id) => "l" + id.slice(1)),
+  rs: (sts) => sentOf(sts).map((id) => "r" + id.slice(1)),
+  t: (sts) => [...new Set(sts.flatMap(stWords))].map((h) => "t:" + h),
+  d: (sts) => sentOf(sts).map((id) => "d" + id.slice(1)),
+  gt: (sts) => [...new Set(sts.flatMap(goldWords))].map((h) => "t:" + h),
+};
+const skillTally = (ids) => tally(ids.filter(seenId).length, ids.filter(knownId).length, ids.length);
+function buildSkill(kind, gid) {
+  const sts = pgroup(gid).sts; const ids = skillIds[kind] ? skillIds[kind](sts) : [];
+  if (kind === "w" || kind === "gw") { const need = ids.filter((id) => needsWork(id.slice(2))); return [...priority(need), ...priority(ids.filter((id) => !need.includes(id)))].slice(0, 10).map((id) => wordQ(id.slice(2))); }
+  if (kind === "lw") return priority(skillIds.w(sts)).slice(0, 10).map((id) => listenWordQ(id.slice(2)));
+  return priority(ids).slice(0, 10).map(qOf);
+}
+// Gold words open together with their station. Before that, say when the first ones come.
+function goldEmpty() {
+  const next = termSts.filter((s) => s.locked && s.soon === "date" && s.plan && s.plan.gold).sort((a, b) => a.week - b.week)[0];
+  const anyOpen = OPEN.some((s) => goldWords(s).length);
+  if (anyOpen) return "No Gold words in this unit. Choose another unit above, or This week.";
+  return next ? `Gold words open with each station this term. The first ${next.plan.gold} come on ${esc(fmtDay(next.opens, true))} with ${esc(next.title)}.` : "No Gold words yet.";
+}
+function viewPractice() {
+  setTab("final");
+  const gs = pgroups(); if (!prac.z || !gs.some((g) => g.id === prac.z)) prac.z = gs[0].id;
+  const G = pgroup(prac.z); const sts = G.sts;
+  const chips = gs.map((g) => `<button type="button" class="chip zchip" data-pz="${g.id}" aria-pressed="${g.id === prac.z}">${esc(g.zh)} <span class="en">${esc(g.name)}</span></button>`).join("");
+  const words = [...new Set(sts.flatMap(stWords))]; const gold = [...new Set(sts.flatMap(goldWords))];
+  const shown = prac.gold ? gold : words; const need = shown.filter(needsWork);
+  const id = (k) => skillIds[k](sts);
+  const btn = (k, label, n) => n ? `<a class="btn primary small" href="#x-${k}-${prac.z}">${label}</a>` : `<span class="hint">${label}: nothing here yet</span>`;
+  main.innerHTML = `<section class="block"><h2>练习 · Practice</h2><p class="hint">Choose a unit, then practise one skill at a time. For a quick mix of everything, use the <a href="#review">Daily review</a>.</p>
+    <div class="zrow">${chips}</div></section>
+  <section class="block"><h3>词汇 · Words</h3>
+    <div class="seg" role="group" aria-label="Which words"><button type="button" data-pg="core" aria-pressed="${!prac.gold}">Core</button><button type="button" data-pg="gold" aria-pressed="${prac.gold}">Gold · HSK (${gold.length})</button></div>
+    <p class="hint">${prac.gold ? "Gold words are extra HSK words on the same topics: not in class tests, needed for HSK 1–2." : "Core words are the ones in your class tests."} <b class="k-need">Red</b> = to practise (wrong, or marked ★). <b class="k-ok">Green</b> = learned.</p>
+    <div class="wall-bar"><span>${skillTally(shown.map((h) => "w:" + h))}</span>${shown.length ? btn(prac.gold ? "gw" : "w", need.length ? `Practise these words (${need.length} to practise first)` : "Practise these words", shown.length) : ""}</div>
+    <div class="words wall">${shown.length ? shown.map(wallCard).join("") : `<p class="hint">${prac.gold ? goldEmpty() : "No words here yet."}</p>`}</div></section>
+  <section class="block"><h3>句式 · Sentence patterns</h3>
+    <div class="skill"><div><b>Grammar check</b><p class="hint">Fill the gap, or pick the sentence that is right. ${skillTally(id("g"))}</p></div>${btn("g", "Start", id("g").length)}</div>
+    <div class="skill"><div><b>Build the sentence</b><p class="hint">Put the words in the right order. ${skillTally(id("o"))}</p></div>${btn("o", "Start", id("o").length)}</div></section>
+  <section class="block"><h3>听力 · Listening</h3>
+    ${CAN_LISTEN ? `<div class="skill"><div><b>Listen and pick the word</b><p class="hint">Hear a word, pick the characters. ${skillTally(id("w"))}</p></div>${btn("lw", "Start", id("w").length)}</div>
+    <div class="skill"><div><b>Listen and pick the meaning</b><p class="hint">Hear a sentence, pick what it means. ${skillTally(id("ls"))}</p></div>${btn("ls", "Start", id("ls").length)}</div>` : `<p class="hint">This browser has no Chinese voice. Try Chrome or Edge, or install a Chinese voice on your device.</p>`}</section>
+  <section class="block"><h3>读写 · Reading &amp; writing</h3>
+    <div class="skill"><div><b>Read and pick the meaning</b><p class="hint">Read a sentence in characters (no pinyin), pick what it means. ${skillTally(id("rs"))}</p></div>${btn("rs", "Start", id("rs").length)}</div>
+    <div class="skill"><div><b>${CAN_LISTEN ? "Listen and type" : "Type the characters"}</b><p class="hint">${CAN_LISTEN ? "Hear a word, type it with pinyin input" : "See the pinyin and meaning, type the characters with pinyin input"} and pick the right characters. ${skillTally(id(prac.gold ? "gt" : "t"))}</p></div>${btn(prac.gold ? "gt" : "t", prac.gold ? "Start (Gold)" : "Start", id(prac.gold ? "gt" : "t").length)}</div>
+    <div class="skill"><div><b>${CAN_LISTEN ? "Listen and type the sentence" : "Type the sentence"}</b><p class="hint">${CAN_LISTEN ? "Hear a whole sentence, type it in characters" : "See the pinyin and meaning, type the sentence in characters"}. ${skillTally(id("d"))}</p></div>${btn("d", "Start", id("d").length)}</div>
+    <p class="hint">Handwriting practice stays on paper in class.</p></section>`;
+}
+function viewPracticeKeep() { const y = window.scrollY; viewPractice(); window.scrollTo(0, y); }
+document.addEventListener("click", (ev) => {
+  if (REVIEW) return;
+  const pz = ev.target.closest("[data-pz]"); if (pz) { prac.z = pz.dataset.pz; return viewPracticeKeep(); }
+  const pg = ev.target.closest("[data-pg]"); if (pg) { prac.gold = pg.dataset.pg === "gold"; return viewPracticeKeep(); }
+});
+
+// ───────── new question types: listening, reading, typing ─────────
+const sentZh = (x) => x.t.map((t) => t[0]).join("") + x.e;
+const sentPy = (x) => x.t.map((t) => t[1]).filter(Boolean).join(" ");
+function sentPool(sid) { const z = (ST[sid] || {}).zone; const same = OPEN.filter((s) => s.zone === z).flatMap((s) => (SENT[s.id] || []).map((x) => x)); return same.length >= 4 ? same : OPEN.flatMap((s) => SENT[s.id] || []); }
+function meaningOpts(sid, x) {
+  const dist = []; for (const y of shuffle(sentPool(sid))) { if (dist.length === 3) break; if (y.en !== x.en && !dist.some((d) => d.en === y.en)) dist.push(y); }
+  return shuffle([x, ...dist]).map((y) => ({ t: y.en, ok: y === x }));
+}
+function listenWordQ(h) { return wordQ(h, zhVoice ? "listen" : "pinyin"); }
+function listenSentQ(id) { // "l:<sid>:<i>"
+  const [, sid, i] = id.split(":"); const x = SENT[sid][+i]; const zh = sentZh(x);
+  if (!zhVoice) return readSentQ("r:" + sid + ":" + i); // no Chinese voice: it is a reading question, and counts as one
+  return { id, kind: "Listen and pick the meaning", en: "", listen: zh, prompt: `<button type="button" class="btn ghost play" data-say="${esc(zh)}">${SPK_SVG} Play again</button>`, hintPy: sentPy(x), opts: meaningOpts(sid, x), after: zh };
+}
+function readSentQ(id, asId) { // "r:<sid>:<i>"
+  const [, sid, i] = id.split(":"); const x = SENT[sid][+i]; const zh = sentZh(x);
+  return { id: asId || id, kind: "Read and pick the meaning", en: "", prompt: `<span class="q-sent">${esc(zh)}</span>`, hintPy: sentPy(x), opts: meaningOpts(sid, x), after: zh, sayAfter: zh };
+}
+function typeQ(id) { // "t:<hanzi>"
+  const h = id.slice(2); const w = WORDS[h] || { h, p: "", e: "" };
+  const voice = !!zhVoice;
+  return { id, type: "type", answer: w, kind: voice ? "Listen and type" : "Type the characters", en: voice ? "Use pinyin input, then pick the right characters." : "",
+    listen: voice ? h : null, noHint: !voice, hintPy: voice ? `${w.p} · ${w.e}` : "",
+    prompt: voice ? `<button type="button" class="btn ghost play" data-say="${esc(h)}">${SPK_SVG} Play again</button>` : `<span class="q-py">${esc(w.p)}</span><span class="q-en q-en-s">${esc(w.e)}</span>`, opts: [], tries: 0 };
+}
+function dictQ(id) { // "d:<sid>:<i>": hear a sentence, type it
+  const [, sid, i] = id.split(":"); const x = SENT[sid][+i]; const zh = sentZh(x); const voice = !!zhVoice;
+  const alts = [x.t.map((t) => t[0])].concat(x.alt || []).map((a) => a.join("") + x.e);
+  return { id, type: "type", sent: true, answer: { h: zh, p: sentPy(x), e: x.en }, alts,
+    kind: voice ? "Listen and type the sentence" : "Type the sentence", en: voice ? "Play it as often as you like. Punctuation and spaces don't count." : "",
+    listen: voice ? zh : null, noHint: !voice, hintPy: voice ? `${sentPy(x)} · ${x.en}` : "",
+    prompt: voice ? `<button type="button" class="btn ghost play" data-say="${esc(zh)}">${SPK_SVG} Play again</button>` : `<span class="q-py">${esc(sentPy(x))}</span><span class="q-en q-en-s">${esc(x.en)}</span>`, opts: [], tries: 0 };
+}
+const clean = (s) => String(s || "").replace(/[\s，。！？、,.!?;；:：'"“”‘’…·\-]/g, "");
+function checkType() {
+  if (!quiz) return; const q = quiz.qs[quiz.i]; if (!q || q.type !== "type" || q.done) return;
+  const inp = document.getElementById("tin"); const v = clean(inp.value); if (!v) { inp.focus(); return; }
+  q.tries++;
+  const ok = (q.alts || [q.answer.h]).some((a) => v === clean(a));
+  const fb = $(".q-feedback");
+  if (!ok && q.tries < 2) {
+    const ans = [...clean(q.answer.h)];
+    const right = [...v].map((c, k) => (ans[k] === c ? `<b class="k-ok">${esc(c)}</b>` : `<b class="k-need">${esc(c)}</b>`)).join("");
+    fb.innerHTML = `<p class="fb-no">Not quite: ${right}. ${[...v].length !== ans.length ? `It has ${ans.length} character${ans.length > 1 ? "s" : ""}. ` : ""}${q.sent ? "Green = right place. Listen again, fix the red ones" : "Check the characters your pinyin input chose"}, and try again.</p>`;
+    inp.select(); return;
+  }
+  q.done = true; inp.disabled = true; const tb = document.getElementById("tcheck"); if (tb) tb.disabled = true;
+  const first = ok && q.tries === 1;
+  grade(q.id, ok, q.hinted, !first); if (first) quiz.right++; else quiz.wrong.push(q);
+  const hb = document.getElementById("hint"); if (hb) hb.remove();
+  const last = quiz.i === quiz.qs.length - 1;
+  fb.innerHTML = `${first ? '<p class="fb-ok">Correct!</p>' : ok ? '<p class="fb-ok">Correct on the second try. This one comes back tomorrow.</p>' : '<p class="fb-no">Here is the answer.</p>'}
+    <p class="fb-word">${spk(q.answer.h)}<span class="zh">${esc(q.answer.h)}</span> <span class="py-always">${esc(q.answer.p)}</span> · ${esc(q.answer.e)}</p>
+    <button type="button" class="btn primary next">${last ? "See results" : "Next"}</button>`;
+  $(".next").focus();
+}
+document.addEventListener("click", (ev) => { if (ev.target.id === "tcheck") checkType(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.id === "tin" && !ev.isComposing) { ev.preventDefault(); checkType(); } });
+
+// ───────── HSK route (My progress) ─────────
+function hskRoute() {
+  if (typeof HSK1 === "undefined") return null;
+  const all2 = [...new Set([...HSK1, ...(typeof HSK2 !== "undefined" ? HSK2 : [])])];
+  const st = (list) => ({ n: list.length, k: list.filter(known).length, p: list.filter(practised).length, open: list.filter((h) => WORDS[h]).length });
+  return { h1: st(HSK1), h2: st(all2) };
+}
+
 // ───────── pinyin toggle & routing ─────────
+if (!REVIEW) { const ft = document.querySelector('[data-tab="final"]'); if (ft) ft.textContent = "Practice"; }
 const pyBtn = $("#pinyin");
 function applyPinyin() { document.body.classList.toggle("show-py", !!store.pinyin); pyBtn.setAttribute("aria-pressed", !!store.pinyin); }
 pyBtn.addEventListener("click", () => { store.pinyin = !store.pinyin; save(); applyPinyin(); });
@@ -926,10 +1261,16 @@ applyPinyin();
 
 function route() {
   const h = location.hash.slice(1);
+  logView(h);
   if (h === "review") { setTab("review"); return startQuiz(buildReview(), "review"); }
   if (h === "progress") return viewProgress();
   if ((h === "fix" || h === "new") && REVIEW && typeof EXAM !== "undefined") { setTab("progress"); const qs = h === "fix" ? buildFix() : buildNew(); if (qs.length) { window.scrollTo(0, 0); return startQuiz(qs, h); } return viewProgress(); }
-  if (h === "final") { quiz = null; return viewFinal(); }
+  if (h === "final") { quiz = null; return REVIEW ? viewFinal() : viewPractice(); }
+  if (h.startsWith("x-")) { // skill practice: #x-<kind>-<group>
+    const m = h.match(/^x-([a-z]+)-(.+)$/); setTab(m && m[2].startsWith("s.") ? "map" : "final");
+    if (m) { const qs = buildSkill(m[1], m[2]); if (qs.length) { window.scrollTo(0, 0); startQuiz(qs, "skill"); quiz.back = m[2].startsWith("s.") ? "#s-" + m[2].slice(2) : "#final"; return showQ(); } }
+    location.hash = "#final"; return;
+  }
   if (h === "tg" || h === "to") { setTab("final"); window.scrollTo(0, 0); if (startTest(h[1])) return; location.hash = "#final"; return; }
   if (h.startsWith("fw-") || h.startsWith("fo-") || h.startsWith("fg-")) { setTab("final"); const z = h.slice(3); const qs = h[1] === "w" ? buildFinalWords(z) : h[1] === "g" ? buildFinalGrammar(z) : buildFinalOrder(z); if (qs.length) { window.scrollTo(0, 0); return startQuiz(qs, "final"); } return viewFinal(); }
   if (h.startsWith("s-")) return viewStation(h.slice(2));

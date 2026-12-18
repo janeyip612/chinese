@@ -1,6 +1,7 @@
 // Mandarin I learning map — sentence-building bank, by station.
 // Tiles: [hanzi, pinyin]. e = end punctuation. alt = other correct orders (hanzi only).
 // Only taught words (checked by build_sentences.js). Edit the bank file, then rebuild.
+// Semester 2 stations m1, m2 added by hand (2026-12-18).
 const SENTENCES = {"s1":[
  {"t":[["你好","nǐ hǎo"],["，",""],["我","wǒ"],["叫","jiào"],["小美","Xiǎoměi"]],
 "e":"。","en":"Hello, my name is Xiaomei."},
@@ -228,4 +229,18 @@ const SENTENCES = {"s1":[
  {"t":[["我","wǒ"],["渴了","kě le"],["，",""],["我","wǒ"],["要","yào"],["一杯","yì bēi"],["水","shuǐ"]],
 "e":"。","en":"I'm thirsty. I'd like a glass of water."},
  {"t":[["我","wǒ"],["中午","zhōngwǔ"],["要","yào"],["一碗","yì wǎn"],["米饭","mǐfàn"]],
-"e":"。","en":"At noon I'd like a bowl of rice.","alt":[["中午","我","要","一碗","米饭"]]}]};
+"e":"。","en":"At noon I'd like a bowl of rice.","alt":[["中午","我","要","一碗","米饭"]]}],
+"m1":[
+ {"t": [["我", "wǒ"], ["寒假", "hánjià"], ["看了", "kànle"], ["一个", "yí gè"], ["电影", "diànyǐng"]], "e": "。", "en": "I saw a film in the winter holiday.", "alt": [["寒假", "我", "看了", "一个", "电影"]]},
+ {"t": [["我", "wǒ"], ["昨天", "zuótiān"], ["没", "méi"], ["看", "kàn"], ["电视", "diànshì"]], "e": "。", "en": "I didn't watch TV yesterday.", "alt": [["昨天", "我", "没", "看", "电视"]]},
+ {"t": [["你", "nǐ"], ["寒假", "hánjià"], ["去", "qù"], ["哪儿", "nǎr"], ["了", "le"]], "e": "？", "en": "Where did you go in the winter holiday?", "alt": [["寒假", "你", "去", "哪儿", "了"]]},
+ {"t": [["我的朋友", "wǒ de péngyou"], ["今天", "jīntiān"], ["来", "lái"], ["了", "le"]], "e": "。", "en": "My friend came today.", "alt": [["今天", "我的朋友", "来", "了"]]},
+ {"t": [["我们", "wǒmen"], ["一起", "yìqǐ"], ["去", "qù"], ["买", "mǎi"], ["东西", "dōngxi"], ["吧", "ba"]], "e": "！", "en": "Let's go shopping together!"},
+ {"t": [["我", "wǒ"], ["没", "méi"], ["买", "mǎi"], ["衣服", "yīfu"]], "e": "。", "en": "I didn't buy clothes."}],
+"m2":[
+ {"t": [["我", "wǒ"], ["在", "zài"], ["房间", "fángjiān"], ["里", "li"]], "e": "。", "en": "I'm in my room."},
+ {"t": [["妈妈", "māma"], ["正在", "zhèngzài"], ["打电话", "dǎ diànhuà"]], "e": "。", "en": "Mum is on the phone right now."},
+ {"t": [["你", "nǐ"], ["在", "zài"], ["做", "zuò"], ["什么", "shénme"], ["呢", "ne"]], "e": "？", "en": "What are you doing?"},
+ {"t": [["我", "wǒ"], ["在", "zài"], ["房间", "fángjiān"], ["里", "li"], ["玩", "wán"], ["电脑", "diànnǎo"]], "e": "。", "en": "I'm playing on the computer in my room."},
+ {"t": [["我的", "wǒ de"], ["手机", "shǒujī"], ["在", "zài"], ["哪儿", "nǎr"]], "e": "？", "en": "Where is my phone?"},
+ {"t": [["我", "wǒ"], ["晚上", "wǎnshang"], ["在", "zài"], ["商店", "shāngdiàn"], ["买", "mǎi"], ["东西", "dōngxi"]], "e": "。", "en": "I go shopping at the shop in the evening.", "alt": [["晚上", "我", "在", "商店", "买", "东西"]]}]};
