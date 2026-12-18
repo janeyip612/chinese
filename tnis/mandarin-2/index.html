@@ -22,6 +22,8 @@
   --line-u1: #8a4fb8;
   --line-c2: #1f8a70;
   --line-c3: #d27a00;
+  --line-r: #0f7c8c; --line-c4: #c8102e; --line-k: #2f855a; --line-c5: #2b6cb0; --line-c6: #6b46c1;
+  --gold: #a66a00; --gold-bg: #fdf3dc;
   --font-zh-display: "Noto Serif SC", "Songti SC", serif;
   --font-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-body: "Atkinson Hyperlegible", "Noto Sans SC", system-ui, sans-serif;
@@ -31,13 +33,13 @@
   :root:not([data-theme="light"]) {
     --bg: #12161c; --surface: #1b2129; --ink: #e8edf2; --muted: #9aa6b4; --rule: #2e3742;
     --accent: #ff5a6e; --ok: #5fd39a; --ok-bg: #173527; --no: #ff8a80; --no-bg: #3b1c1a;
-    --line-y: #6aa5ec; --line-u1: #b98be0; --line-c2: #4fc3a1; --line-c3: #f0a83a; color-scheme: dark;
+    --line-y: #6aa5ec; --line-u1: #b98be0; --line-c2: #4fc3a1; --line-c3: #f0a83a; --line-r: #4cc3d1; --line-c4: #ff6b7d; --line-k: #63c98f; --line-c5: #6fa8ec; --line-c6: #a98bec; --gold: #f2c35b; --gold-bg: #3a2e12; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #12161c; --surface: #1b2129; --ink: #e8edf2; --muted: #9aa6b4; --rule: #2e3742;
   --accent: #ff5a6e; --ok: #5fd39a; --ok-bg: #173527; --no: #ff8a80; --no-bg: #3b1c1a;
-  --line-y: #6aa5ec; --line-u1: #b98be0; --line-c2: #4fc3a1; --line-c3: #f0a83a; color-scheme: dark;
+  --line-y: #6aa5ec; --line-u1: #b98be0; --line-c2: #4fc3a1; --line-c3: #f0a83a; --line-r: #4cc3d1; --line-c4: #ff6b7d; --line-k: #63c98f; --line-c5: #6fa8ec; --line-c6: #a98bec; --gold: #f2c35b; --gold-bg: #3a2e12; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -287,6 +289,47 @@ details.more[open] > summary { margin-bottom: 8px; }
 .flag { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; font-size: 12px; padding: 3px 8px; cursor: pointer; color: var(--muted); }
 .flag[aria-pressed="true"] { border-color: var(--no); color: var(--no); font-weight: 700; }
 .k-need { color: var(--no); } .k-ok { color: var(--ok); }
+/* Semester 2 (2026-12-18): semester strip, now cards, Core / Gold, outline stations, practice by skill */
+.term h2 { margin-bottom: 4px; }
+.tstrip { list-style: none; margin: 10px 0 6px; padding: 0; display: flex; gap: 3px; flex-wrap: wrap; }
+.tcell { flex: 1 0 30px; min-width: 30px; height: 34px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--c, var(--rule)) 22%, var(--surface)); color: var(--ink); border: 2px solid transparent; }
+.tcell.done { background: var(--c); color: #fff; }
+.tcell.now { border-color: var(--ink); font-weight: 700; box-shadow: 0 0 0 2px var(--surface) inset; }
+.tcell.brk { flex: 0 0 auto; padding: 0 6px; background: repeating-linear-gradient(135deg, var(--bg), var(--bg) 4px, var(--rule) 4px, var(--rule) 6px); color: var(--muted); font: 12px var(--font-zh); }
+.tlegend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font: 14px var(--font-zh); }
+.tlegend > span { display: inline-flex; align-items: center; gap: 6px; }
+.tlegend i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); display: inline-block; }
+.tlegend .en { font-size: 12px; }
+.sec-h { margin: 4px 0 -8px; }
+.nowcards { display: grid; gap: 10px; }
+.nowcard { display: grid; gap: 8px; text-decoration: none; border: 2px solid var(--c, var(--rule)); border-radius: 12px; padding: 12px 14px; background: var(--bg); }
+.nowcard.soon { border-style: dashed; border-color: var(--rule); }
+.nowcard .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.nowcard .two > div { display: grid; gap: 4px; }
+.can { margin: 0; font-size: 15px; }
+.stop-body .can { font-size: 14px; color: var(--ink); }
+.gchip { display: inline-block; font: 13px var(--font-zh); border: 1px solid var(--rule); border-radius: 6px; padding: 1px 7px; margin: 2px 0; background: var(--surface); }
+.stop.nowstop .stop-body { border-color: var(--c); border-width: 2px; }
+.stop.locked > a { display: flex; gap: 14px; align-items: flex-start; padding: 8px 0; text-decoration: none; }
+.core-tag, .gold-tag { display: inline-block; font: 700 11px/1.6 var(--font-body); letter-spacing: .04em; text-transform: uppercase; border-radius: 4px; padding: 0 6px; vertical-align: 1px; }
+.core-tag { background: var(--ink); color: var(--surface); }
+.nowcard .two .core-tag, .nowcard .two .gold-tag, .plist .core-tag, .plist .gold-tag { justify-self: start; }
+.gold-tag { background: var(--gold-bg); color: var(--gold); border: 1px solid var(--gold); }
+.hsk { position: absolute; bottom: 4px; right: 6px; font: 700 9px/1 var(--font-body); color: var(--muted); letter-spacing: .02em; }
+.goldbox { border-color: var(--gold); background: linear-gradient(var(--gold-bg), var(--surface) 120px); }
+.goldbox h3 { color: var(--gold); }
+.practice-row { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.practice { flex-wrap: wrap; gap: 8px; }
+details.older > summary { cursor: pointer; list-style: revert; }
+details.older[open] { display: grid; gap: 18px; }
+.skill { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--rule); }
+.skill:first-of-type { border-top: 0; }
+.skill .hint { margin: 2px 0 0; }
+.q-type { display: flex; gap: 10px; flex-wrap: wrap; }
+.q-type input { flex: 1; min-width: 200px; font: 28px var(--font-zh); padding: 8px 12px; border: 2px solid var(--rule); border-radius: 10px; background: var(--bg); color: var(--ink); }
+.q-type input:focus { border-color: var(--ink); outline: none; }
+.q-prompt .q-en-s { display: block; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -304,6 +347,7 @@ details.more[open] > summary { margin-bottom: 8px; }
 <main id="main"></main>
 <script src="data.js"></script>
 <script src="sentences.js"></script>
+<script src="hsk.js"></script>
 <script src="../../assets/voice-tip.js"></script>
 <script src="app.js"></script>
 </body>

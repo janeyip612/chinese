@@ -1,6 +1,7 @@
 // Mandarin II learning map — sentence-building bank, by station.
 // Tiles: [hanzi, pinyin]. e = end punctuation. alt = other correct orders (hanzi only).
 // Only taught words (checked by build_sentences.js). Edit the bank file, then rebuild.
+// Semester 2 stations r1, r2 added by hand (2026-12-18).
 const SENTENCES = {"y1":[
  {"t":[["现在","xiànzài"],["两点","liǎng diǎn"],["一刻","yí kè"]],
 "e":"。","en":"It's a quarter past two now."},
@@ -312,4 +313,18 @@ const SENTENCES = {"y1":[
  {"t":[["这杯","zhè bēi"],["奶茶","nǎichá"],["太","tài"],["甜","tián"],["了","le"]],
 "e":"！","en":"This milk tea is too sweet!"},
  {"t":[["我","wǒ"],["不","bù"],["喜欢","xǐhuan"],["太","tài"],["甜","tián"],["的","de"]],
-"e":"。","en":"I don't like it too sweet."}]};
+"e":"。","en":"I don't like it too sweet."}],
+"r1":[
+ {"t": [["我", "wǒ"], ["寒假", "hánjià"], ["去了", "qùle"], ["中国", "Zhōngguó"]], "e": "。", "en": "I went to China in the winter holiday.", "alt": [["寒假", "我", "去了", "中国"]]},
+ {"t": [["我", "wǒ"], ["昨天", "zuótiān"], ["没", "méi"], ["去", "qù"], ["学校", "xuéxiào"]], "e": "。", "en": "I didn't go to school yesterday.", "alt": [["昨天", "我", "没", "去", "学校"]]},
+ {"t": [["你", "nǐ"], ["寒假", "hánjià"], ["做了", "zuòle"], ["什么", "shénme"]], "e": "？", "en": "What did you do in the winter holiday?", "alt": [["寒假", "你", "做了", "什么"]]},
+ {"t": [["我们", "wǒmen"], ["去", "qù"], ["看", "kàn"], ["电影", "diànyǐng"], ["吧", "ba"]], "e": "！", "en": "Let's go and see a film!"},
+ {"t": [["我", "wǒ"], ["没", "méi"], ["听见", "tīngjiàn"], ["老师", "lǎoshī"], ["说话", "shuōhuà"]], "e": "。", "en": "I didn't hear the teacher speaking."},
+ {"t": [["我", "wǒ"], ["昨天", "zuótiān"], ["晚上九点", "wǎnshang jiǔ diǎn"], ["到家", "dào jiā"]], "e": "。", "en": "I got home at nine last night.", "alt": [["昨天", "我", "晚上九点", "到家"]]}],
+"r2":[
+ {"t": [["我", "wǒ"], ["在", "zài"], ["看书", "kàn shū"], ["呢", "ne"]], "e": "。", "en": "I'm reading."},
+ {"t": [["妈妈", "māma"], ["正在", "zhèngzài"], ["打电话", "dǎ diànhuà"]], "e": "。", "en": "Mum is on the phone right now."},
+ {"t": [["我的", "wǒ de"], ["房间", "fángjiān"], ["里", "li"], ["有", "yǒu"], ["一个", "yí gè"], ["电脑", "diànnǎo"]], "e": "。", "en": "There is a computer in my room."},
+ {"t": [["这些", "zhèxiē"], ["书", "shū"], ["是", "shì"], ["我的", "wǒ de"]], "e": "。", "en": "These books are mine."},
+ {"t": [["外边", "wàibian"], ["有", "yǒu"], ["很多", "hěn duō"], ["人", "rén"]], "e": "。", "en": "There are a lot of people outside."},
+ {"t": [["有的", "yǒude"], ["同学", "tóngxué"], ["在", "zài"], ["看书", "kàn shū"], ["，", ""], ["有的", "yǒude"], ["在", "zài"], ["说话", "shuōhuà"]], "e": "。", "en": "Some students are reading, some are talking."}]};

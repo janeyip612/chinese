@@ -1,26 +1,42 @@
 // Mandarin II learning map — content data.
 // Sources: Notion "Word list - Mandarin Exploration" (last year), Study Guides 1–2 (2025),
 // Notion "Word list - Mandarin II Unit 1", Weeks 6–12 lesson plans (Notion, authoritative over Quizlet files).
+// Semester 2: Notion "Mandarin II 下学期学习地图 · 全景 + 第 1–2 周" (Jane, 2026-12-18).
 // Word format: "汉字|pinyin|English". Frame tokens: "汉字|pinyin" fixed, or {s:[...], link:i} slot.
 // A slot with link:i always takes the same option index as slot i.
+// Semester 1 version (as it was at the end of Semester 1): iCloud Lehu/TNIS/Learning Map Backups/mandarin-2_sem1-end_2026-12-18.
 
-const CURRENT_WEEK = 16;
-
-// Teacher-set focus for this week's Daily review (update every Friday).
-// Week 16: at the bubble-tea shop (new station d6), plus compare & choose and shopping.
-const FOCUS = {
-  week: 16,
-  why: "Order exactly what you want: 我要一杯冰奶茶，大杯，少糖。 Then ask 一共多少钱？ and choose with 还是 · 比 · 因为.",
-  stations: ["d6", "d5", "d4"],
+// ───────── Semester 2 calendar (TNIS academic calendar 2026–27) ─────────
+// The map works out the week from today's date: no weekly number to change.
+// Each teaching week starts on a Monday. Weeks skip the Tết holiday, mid-term assessments, spring break and exams.
+const TERM = {
+  name: "Semester 2", zh: "下学期", start: "2027-01-04", end: "2027-05-28",
+  weeks: [
+    { n: 1, from: "2027-01-04" }, { n: 2, from: "2027-01-11" }, { n: 3, from: "2027-01-18" }, { n: 4, from: "2027-01-25" },
+    { n: 5, from: "2027-02-15" }, { n: 6, from: "2027-02-22" }, { n: 7, from: "2027-03-01", note: "Mid-term review" },
+    { n: 8, from: "2027-03-15" }, { n: 9, from: "2027-03-22" }, { n: 10, from: "2027-03-29" }, { n: 11, from: "2027-04-05" },
+    { n: 12, from: "2027-04-12" }, { n: 13, from: "2027-04-19" }, { n: 14, from: "2027-05-17" }, { n: 15, from: "2027-05-24", note: "Last week" },
+  ],
+  breaks: [
+    { from: "2027-02-01", to: "2027-02-12", name: "Tết holiday", zh: "春节假期" },
+    { from: "2027-03-08", to: "2027-03-12", name: "Mid-term assessments", zh: "期中评估" },
+    { from: "2027-04-26", to: "2027-04-30", name: "Spring break", zh: "春假" },
+    { from: "2027-05-03", to: "2027-05-14", name: "Semester 2 exams", zh: "期末考试" },
+  ],
 };
+// Not used any more: the week now comes from TERM and today's date. Kept so older code never breaks.
+const CURRENT_WEEK = 0;
+
+// Daily review focus. auto: true = this week's station and the two before it (works out by itself).
+// To choose by hand: auto: false, stations: ["r2", "r1"], why: "…".
+const FOCUS = { auto: true, stations: [], why: "" };
 
 // ───────── teacher settings (not shown to students) ─────────
 // MODE "review": before exams. An item is learned when the FIRST try of the day is right
 //   (a pinyin hint is fine: the exam paper has pinyin; a retry is not).
 // MODE "learn": during the term. An item is learned when it is right on two different days.
-const MODE = "review";
-// Final exam. Units as in the Semester Exam Planner; weights: Weeks 1–8 count 35%, Weeks 10–16 count 65% (Jane, 2026-11-16; Week 16 added 2026-11-25).
-// Last year's stations (week 0) are not in the exam.
+const MODE = "learn";
+// Semester 1 final exam (finished 9 December 2026). Only used in "review" mode; replace it before the Semester 2 exams.
 const EXAM = {
   name: "Final exam", date: "2026-12-09",
   // Exam day (Jane, 2026-12-04): 10iA, Wednesday 9 December, periods 7–9, room O306.
@@ -45,6 +61,10 @@ const SYNC = {
   url: "https://script.google.com/macros/s/AKfycbyFqt9SCjGI9TfzADZlhcLkPEqwnnFQoUqjEHb2k_Ku-X4n1oICP63cVSsOslhSh4p5/exec",      // Apps Script web app URL (Deploy → Web app), ends with /exec
   clientId: "814688669600-1qh85snv7mqjuc5n2iklpn7gdujad97l.apps.googleusercontent.com", // Google Cloud → Credentials → OAuth client ID (Web), ends with .apps.googleusercontent.com
   domain: "truenorth.edu.vn",
+  // Extra learning data (Jane, 2026-12-18): pages opened, sounds played, sets started, answers by skill, Core and Gold apart.
+  // The map keeps it on the student's computer and sends the last 7 days with every save (tab "Mandarin II · Activity by day").
+  // Safe with the old Code.gs too: it ignores what it doesn't know. false = don't send.
+  extra: true,
 };
 // Final week plan (Jane, 2026-11-27): newest unit to oldest, 90% ready by Friday.
 // units = what to review today, test = today's test (first unit first; the next ones top it up to 10),
@@ -57,13 +77,20 @@ const PLAN = {
   "2026-12-03": { units: [0], test: [0, 1, 2], target: 90 },
   "2026-12-04": { units: [0, 1, 2], test: [2, 1, 0], target: 90 },
 };
-// HSK 1 route: back next term, with an HSK 1 basics station (Jane, 2026-11-20).
+// HSK route (Jane, 2026-11-20, back in Semester 2): every HSK 1–2 word has a place on the map (hsk.js + station b0).
 
 const ZONES = [
   { id: "y", name: "Last year", zh: "去年的基础", color: "--line-y" },
   { id: "u1", name: "Unit 1 · People", zh: "人物", color: "--line-u1" },
   { id: "c2", name: "School life & feelings", zh: "校园生活与情绪", color: "--line-c2" },
   { id: "c3", name: "Community & places", zh: "社区", color: "--line-c3" },
+  // Semester 2 (Jane, 2026-12-18): the whole term is on the map from day 1. A station opens on its date
+  // once its content is added; until then students see only its title, what they will be able to do, and its new grammar.
+  { id: "r", name: "Fresh start", zh: "重新出发", color: "--line-r", term: 2 },
+  { id: "c4", name: "New Year", zh: "过年了", color: "--line-c4", term: 2 },
+  { id: "k", name: "At the clinic", zh: "小小诊所", color: "--line-k", term: 2 },
+  { id: "c5", name: "Let's travel", zh: "去旅行", color: "--line-c5", term: 2 },
+  { id: "c6", name: "Our newsroom", zh: "我的新闻台", color: "--line-c6", term: 2 },
 ];
 
 const STATIONS = [
@@ -257,6 +284,105 @@ const STATIONS = [
 
   // ───────── Unit 1 · People (Weeks 2–4) ─────────
   {
+    // HSK 1–2 words students already use that were not on the map yet (Jane, 2026-12-18): with these,
+    // every one of the 498 HSK 1–2 words has a place on the map, so the HSK route on My progress is exact.
+    id: "b0", zone: "y", week: 0, title: "HSK 基础词", en: "HSK basics you already use", when: "Review anytime",
+    words: [
+      "爱|ài|to love",
+      "八|bā|eight",
+      "吃|chī|to eat",
+      "打电话|dǎdiànhuà|to make a phone call",
+      "的|de|'s; of",
+      "对|duì|right; correct",
+      "多|duō|many",
+      "二|èr|two",
+      "饭|fàn|meal",
+      "个|gè|(general measure word)",
+      "国|guó|country",
+      "还|hái|still; also",
+      "好吃|hǎochī|tasty",
+      "回|huí|to return",
+      "今年|jīnnián|this year",
+      "九|jiǔ|nine",
+      "可以|kěyǐ|can",
+      "来|lái|to come",
+      "了|le|(done; change)",
+      "六|liù|six",
+      "们|men|(plural: 我们)",
+      "米饭|mǐfàn|rice",
+      "哪里|nǎlǐ|where",
+      "那个|nàge|that one",
+      "那里|nàlǐ|there",
+      "那儿|nàr|there",
+      "呢|ne|(…and you? / doing now)",
+      "能|néng|can",
+      "牛奶|niúnǎi|milk",
+      "苹果|píngguǒ|apple",
+      "七|qī|seven",
+      "请问|qǐngwèn|excuse me",
+      "认识|rènshi|to know",
+      "日|rì|day (in dates)",
+      "三|sān|three",
+      "上课|shàngkè|to go to class",
+      "十|shí|ten",
+      "时候|shíhou|time",
+      "是|shì|to be",
+      "四|sì|four",
+      "太|tài|too",
+      "天|tiān|day; sky",
+      "玩|wán|to play",
+      "晚饭|wǎnfàn|dinner",
+      "喂|wèi|hello? (on the phone)",
+      "问|wèn|to ask",
+      "问题|wèntí|question",
+      "五|wǔ|five",
+      "午饭|wǔfàn|lunch",
+      "下课|xiàkè|to finish class",
+      "想|xiǎng|to want to; to think",
+      "写|xiě|to write",
+      "星期天|xīngqītiān|Sunday",
+      "学|xué|to learn",
+      "学生|xuéshēng|student",
+      "学习|xuéxí|to learn",
+      "要|yào|to want; to need",
+      "一|yī|one",
+      "椅子|yǐzi|chair",
+      "再|zài|again",
+      "早饭|zǎofàn|breakfast",
+      "这个|zhège|this one",
+      "这里|zhèlǐ|here",
+      "这儿|zhèr|here",
+      "知道|zhīdào|to know",
+      "中文|Zhōngwén|Chinese language",
+      "汉字|Hànzì|Chinese character",
+      "桌子|zhuōzi|table",
+      "字|zì|character",
+      "白色|báisè|white",
+      "本子|běnzi|notebook",
+      "笔|bǐ|pen",
+      "打|dǎ|to play (a ball game); to hit",
+      "但是|dànshì|but",
+      "黑色|hēisè|black",
+      "红色|hóngsè|red",
+      "教室|jiàoshì|classroom",
+      "快乐|kuàilè|happy",
+      "篮球|lánqiú|basketball",
+      "绿色|lǜsè|green",
+      "门|mén|door",
+      "球|qiú|ball",
+      "书包|shūbāo|schoolbag",
+      "虽然|suīrán|although",
+      "踢|tī|to kick",
+      "外国|wàiguó|foreign country",
+      "颜色|yánsè|color",
+      "右|yòu|right",
+      "足球|zúqiú|soccer",
+      "左|zuǒ|left",
+    ],
+    frames: [],
+    tip: "You know most of these already. Practise them once: every word you learn here counts towards HSK 1 and HSK 2.",
+  },
+  {
     id: "u1", zone: "u1", week: 2, title: "外貌与比较", en: "Looks & comparing", when: "Week 2",
     words: [
       "聪明|cōngmíng|smart", "友好|yǒuhǎo|friendly", "漂亮|piàoliang|pretty", "帅|shuài|handsome",
@@ -400,13 +526,13 @@ const STATIONS = [
   {
     id: "d2", zone: "c3", week: 12, title: "怎么走？", en: "Finding the way", when: "Week 12",
     words: [
-      "前面|qiánmian|in front", "后面|hòumian|behind", "左边|zuǒbian|left side", "右边|yòubian|right side",
+      "前面|qiánmiàn|in front", "后面|hòumiàn|behind", "左边|zuǒbian|left side", "右边|yòubian|right side",
       "旁边|pángbiān|next to", "对面|duìmiàn|opposite; across from", "离|lí|(distance) from", "远|yuǎn|far",
       "近|jìn|near", "往|wǎng|towards", "走|zǒu|to walk; to go", "拐|guǎi|to turn",
     ],
     frames: [
       { q: "……在哪儿？|… zài nǎr?|Where is …?",
-        t: [{ s: ["银行|yínháng", "医院|yīyuàn", "图书馆|túshūguǎn"] }, "在|zài", { s: ["超市|chāoshì", "公园|gōngyuán", "学校|xuéxiào"] }, "的|de", { s: ["旁边|pángbiān", "对面|duìmiàn", "前面|qiánmian", "后面|hòumian"] }, "。|."],
+        t: [{ s: ["银行|yínháng", "医院|yīyuàn", "图书馆|túshūguǎn"] }, "在|zài", { s: ["超市|chāoshì", "公园|gōngyuán", "学校|xuéxiào"] }, "的|de", { s: ["旁边|pángbiān", "对面|duìmiàn", "前面|qiánmiàn", "后面|hòumiàn"] }, "。|."],
         ex: "银行在超市的旁边。|Yínháng zài chāoshì de pángbiān.|The bank is next to the supermarket." },
       { q: "远不远？|Yuǎn bu yuǎn?|Is it far?",
         t: [{ s: ["我家|wǒ jiā", "图书馆|túshūguǎn", "公园|gōngyuán"] }, "离|lí", { s: ["学校|xuéxiào", "这儿|zhèr"] }, { s: ["很远|hěn yuǎn", "不远|bù yuǎn", "很近|hěn jìn"] }, "。|."],
@@ -577,5 +703,246 @@ const STATIONS = [
       { ok: "我要这个，因为它比那个便宜。|Wǒ yào zhège, yīnwèi tā bǐ nàge piányi.", bad: ["我要这个，因为它比那个很便宜。|Wǒ yào zhège, yīnwèi tā bǐ nàge hěn piányi."], tip: "No 很 after 比." },
     ],
     tip: "The order line: 我要一杯 → 冰 / 热 + drink → 大杯 / 中杯 → 少糖 → 带走. 冰 has 冫 (ice); 汁 and 水 have 氵 (water).",
+  },
+  // ───────── Semester 2 ─────────
+  {
+    id: "r1", zone: "r", term: 2, week: 101, opens: "2027-01-04", title: "寒假你做了什么？", en: "What did you do in the winter holiday?", when: "Week 1 · 4 Jan",
+    can: "Say what you did, and didn't do, in the winter holiday.",
+    grammar: ["了 (done)", "没 + verb (not done)", "吧 (let's …)"],
+    plan: { core: 9, gold: 14 },
+    words: [
+      "寒假|hánjià|winter holiday",
+      "看见|kànjiàn|to see",
+      "听见|tīngjiàn|to hear",
+      "找|zhǎo|to look for",
+      "到|dào|to arrive; to get to",
+      "晚|wǎn|late",
+      "早|zǎo|early",
+      "睡|shuì|to sleep",
+      "说话|shuōhuà|to talk; to speak",
+    ],
+    gold: [
+      "见|jiàn|to see; to meet",
+      "儿子|érzi|son",
+      "女儿|nǚ’ér|daughter",
+      "孩子|háizi|child",
+      "小朋友|xiǎopéngyǒu|child",
+      "男|nán|male",
+      "女|nǚ|female",
+      "男朋友|nánpéngyou|boyfriend",
+      "女朋友|nǚpéngyou|girlfriend",
+      "男孩儿|nánháir|boy",
+      "女孩儿|nǚháir|girl",
+      "小孩儿|xiǎoháir|child",
+      "丈夫|zhàngfu|husband",
+      "妻子|qīzi|wife",
+    ],
+    frames: [
+      { q: "寒假你做了什么？|Hánjià nǐ zuòle shénme?|What did you do in the winter holiday?",
+        t: [{ s: ["我|wǒ", "我哥哥|wǒ gēge", "我的朋友|wǒ de péngyou"] }, "寒假|hánjià", { s: ["去了|qùle", "看了|kànle", "买了|mǎile"] }, { s: ["中国|Zhōngguó", "一个电影|yí gè diànyǐng", "一件衣服|yí jiàn yīfu"], link: 1 }, "。|."],
+        ex: "我寒假去了中国。|Wǒ hánjià qùle Zhōngguó.|I went to China in the winter holiday." },
+      { q: "你做作业了吗？|Nǐ zuò zuòyè le ma?|Did you do your homework?",
+        t: ["没有，|méiyǒu,", "我|wǒ", "没|méi", { s: ["做作业|zuò zuòyè", "看书|kàn shū", "去学校|qù xuéxiào"] }, "。|."],
+        ex: "没有，我没做作业。|Méiyǒu, wǒ méi zuò zuòyè.|No, I didn't do my homework." },
+      { q: "你昨天几点到家？|Nǐ zuótiān jǐ diǎn dào jiā?|What time did you get home yesterday?",
+        t: ["我昨天|wǒ zuótiān", { s: ["晚上九点|wǎnshang jiǔ diǎn", "下午五点|xiàwǔ wǔ diǎn", "很晚|hěn wǎn"] }, "到家|dào jiā", "。|."],
+        ex: "我昨天晚上九点到家。|Wǒ zuótiān wǎnshang jiǔ diǎn dào jiā.|I got home at nine last night." },
+      { q: "我们做什么？|Wǒmen zuò shénme?|What shall we do?",
+        t: ["我们|wǒmen", { s: ["去看电影|qù kàn diànyǐng", "去吃饭|qù chīfàn", "去找老师|qù zhǎo lǎoshī"] }, "吧|ba", "！|!"],
+        ex: "我们去看电影吧！|Wǒmen qù kàn diànyǐng ba!|Let's go and see a film!" },
+    ],
+    fill: [
+      { q: "寒假我去___中国。", o: ["了", "没", "吧", "吗"], a: 0, en: "I went to China in the winter holiday." },
+      { q: "寒假我___去越南，我在家。", o: ["没", "不", "了", "吧"], a: 0, en: "I didn't go to Vietnam in the holiday. I was at home." },
+      { q: "你做作业了吗？— 没有，我没___作业。", o: ["做", "做了", "了", "不做"], a: 0, en: "Did you do your homework? No, I didn't." },
+      { q: "今天天气很好，我们去公园___！", o: ["吧", "吗", "了", "呢"], a: 0, en: "The weather is great today. Let's go to the park!" },
+      { q: "你___我的书包了吗？", o: ["看见", "听见", "说话", "睡"], a: 0, en: "Have you seen my schoolbag?" },
+      { q: "老师说什么？我没___。", o: ["听见", "看见", "找", "到"], a: 0, en: "What did the teacher say? I didn't hear." },
+    ],
+    errors: [
+      { ok: "我昨天没去学校。|Wǒ zuótiān méi qù xuéxiào.", bad: ["我昨天没去了学校。|Wǒ zuótiān méi qùle xuéxiào.", "我昨天不去学校。|Wǒ zuótiān bú qù xuéxiào."], tip: "Didn't happen: 没 + verb, with no 了." },
+      { ok: "我寒假去了中国。|Wǒ hánjià qùle Zhōngguó.", bad: ["我寒假了去中国。|Wǒ hánjià le qù Zhōngguó."], tip: "了 goes right after the verb: 去了, 看了, 买了." },
+      { ok: "我们去吃饭吧！|Wǒmen qù chīfàn ba!", bad: ["我们去吃饭吗！|Wǒmen qù chīfàn ma!", "我们吧去吃饭。|Wǒmen ba qù chīfàn."], tip: "吧 at the end turns it into an idea: let's …" },
+    ],
+    tip: "Done or not done? Done: verb + 了 (我去了). Not done: 没 + verb, with no 了 (我没去). An idea for us: … 吧！",
+  },
+  {
+    id: "r2", zone: "r", term: 2, week: 102, opens: "2027-01-11", title: "你在做什么？", en: "What are you doing?", when: "Week 2 · 11 Jan",
+    can: "Say where you are and what you are doing right now, on the phone.",
+    grammar: ["在 / 正在 + verb (+ 呢)", "房间里有…", "有的…有的…"],
+    plan: { core: 10, gold: 11 },
+    words: [
+      "正在|zhèngzài|right now (doing)",
+      "房间|fángjiān|room",
+      "里|lǐ|inside (房间里)",
+      "外边|wàibian|outside",
+      "这些|zhèxiē|these",
+      "那些|nàxiē|those",
+      "有的|yǒude|some (有的…有的…)",
+      "有些|yǒuxiē|some",
+      "一下|yíxià|a bit, quickly (看一下)",
+      "电脑|diànnǎo|computer",
+    ],
+    gold: [
+      "它|tā|it",
+      "它们|tāmen|they (things, animals)",
+      "她们|tāmen|they (girls, women)",
+      "哪个|nǎge|which one",
+      "哪些|nǎxiē|which ones",
+      "这边|zhèbiān|here",
+      "那边|nàbiān|there",
+      "一些|yìxiē|some; a few",
+      "一半|yíbàn|half",
+      "些|xiē|some (这些 = these)",
+      "只|zhī|(measure word for animals)",
+    ],
+    frames: [
+      { q: "你在做什么？|Nǐ zài zuò shénme?|What are you doing?",
+        t: [{ s: ["我|wǒ", "我妈妈|wǒ māma", "我弟弟|wǒ dìdi"] }, { s: ["在|zài", "正在|zhèngzài"] }, { s: ["看书|kàn shū", "玩电脑|wán diànnǎo", "打电话|dǎ diànhuà", "睡觉|shuìjiào"] }, "呢|ne", "。|."],
+        ex: "我在看书呢。|Wǒ zài kàn shū ne.|I'm reading." },
+      { q: "你的房间里有什么？|Nǐ de fángjiān li yǒu shénme?|What is in your room?",
+        t: ["我的房间里有|wǒ de fángjiān li yǒu", { s: ["一个电脑|yí gè diànnǎo", "很多书|hěn duō shū", "两个书包|liǎng gè shūbāo"] }, "。|."],
+        ex: "我的房间里有一个电脑。|Wǒ de fángjiān li yǒu yí gè diànnǎo.|There is a computer in my room." },
+      { q: "外边怎么样？|Wàibian zěnmeyàng?|What's it like outside?",
+        t: ["外边|wàibian", { s: ["有很多人|yǒu hěn duō rén", "很热|hěn rè", "很安静|hěn ānjìng"] }, "。|."],
+        ex: "外边有很多人。|Wàibian yǒu hěn duō rén.|There are a lot of people outside." },
+      { q: "同学们在做什么？|Tóngxuémen zài zuò shénme?|What are the students doing?",
+        t: ["同学们|tóngxuémen", "有的|yǒude", { s: ["在看书|zài kàn shū", "在吃饭|zài chīfàn", "在打篮球|zài dǎ lánqiú"] }, "，|,", "有的|yǒude", { s: ["在说话|zài shuōhuà", "在玩电脑|zài wán diànnǎo", "在睡觉|zài shuìjiào"] }, "。|."],
+        ex: "同学们有的在看书，有的在说话。|Tóngxuémen yǒude zài kàn shū, yǒude zài shuōhuà.|Some students are reading, some are talking." },
+    ],
+    fill: [
+      { q: "你在做什么？— 我___看书呢。", o: ["在", "了", "没", "吧"], a: 0, en: "What are you doing? I'm reading." },
+      { q: "妈妈正在打电话___。", o: ["呢", "吗", "了", "吧"], a: 0, en: "Mum is on the phone." },
+      { q: "我的房间___有一个电脑。", o: ["里", "外边", "这些", "有的"], a: 0, en: "There is a computer in my room." },
+      { q: "___书是我的，那些书是我哥哥的。", o: ["这些", "有的", "一下", "里"], a: 0, en: "These books are mine; those are my brother's." },
+      { q: "同学们___在看书，有的在说话。", o: ["有的", "这些", "那些", "一下"], a: 0, en: "Some students are reading, some are talking." },
+      { q: "这个字我不懂，我问___老师。", o: ["一下", "有的", "里", "正在"], a: 0, en: "I don't understand this character. I'll quickly ask the teacher." },
+    ],
+    errors: [
+      { ok: "我在看书呢。|Wǒ zài kàn shū ne.", bad: ["我在看书了。|Wǒ zài kàn shū le.", "我看书在呢。|Wǒ kàn shū zài ne."], tip: "Happening now: 在 / 正在 + verb (+ 呢), with no 了." },
+      { ok: "我的房间里有一个电脑。|Wǒ de fángjiān li yǒu yí gè diànnǎo.", bad: ["我的房间有里一个电脑。|Wǒ de fángjiān yǒu li yí gè diànnǎo.", "一个电脑有我的房间里。|Yí gè diànnǎo yǒu wǒ de fángjiān li."], tip: "Place first, then 有: 房间里有…" },
+      { ok: "有的同学在看书，有的同学在说话。|Yǒude tóngxué zài kàn shū, yǒude tóngxué zài shuōhuà.", bad: ["有的同学在看书，有的在同学说话。|Yǒude tóngxué zài kàn shū, yǒude zài tóngxué shuōhuà."], tip: "有的 + person, 有的 + person: two groups doing different things." },
+    ],
+    tip: "Now, done or not done? 我在看书 (now) · 我看了书 (done) · 我没看书 (not done).",
+  },
+  {
+    id: "c4a", zone: "c4", term: 2, week: 103, opens: "2027-01-18", title: "快要过年了", en: "New Year is coming", when: "Week 3 · 18 Jan",
+    can: "Say what your family is getting ready for Tết.",
+    grammar: ["快要…了 (about to)"],
+    plan: { core: 8, gold: 6 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 春节 过年 快要 准备 开始 明年 去年 大家
+    // gold: 面包 面条儿 杯子 做饭 包 花
+    words: [],
+  },
+  {
+    id: "c4b", zone: "c4", term: 2, week: 104, opens: "2027-01-25", title: "买年货、送礼物", en: "New Year shopping & gifts", when: "Week 4 · 25 Jan",
+    can: "Buy New Year food and say who you give what to.",
+    grammar: ["给 / 送 + person + thing", "了 + number (买了两个)"],
+    plan: { core: 9, gold: 6 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 给 送 菜 鱼 肉 水果 饺子 包子 鸡蛋
+    // gold: 红茶 绿茶 咖啡 不错 记得 小时候
+    words: [],
+  },
+  {
+    id: "c4c", zone: "c4", term: 2, week: 104, opens: "2027-01-25", title: "拜年", en: "New Year greetings", when: "Week 4 · 25 Jan",
+    can: "Greet older people politely for the New Year.",
+    grammar: ["您 · 先生 · 女士", "祝你…", "吧"],
+    plan: { core: 6, gold: 5 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 您 先生 女士 红包 真 吧
+    // gold: 从小 一会儿 等 拿 洗
+    words: [],
+  },
+  {
+    id: "c4d", zone: "c4", term: 2, week: 105, opens: "2027-02-15", title: "我过过春节", en: "My Tết story", when: "Week 5 · 15 Feb",
+    can: "Tell the story of your Tết holiday.",
+    grammar: ["过 (have done before)", "次 (times)", "做完 · 准备好 · 写错 · 听懂"],
+    plan: { core: 6, gold: 0 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 过 次 完 好 错 懂
+    // gold: 
+    words: [],
+  },
+  {
+    id: "k1", zone: "k", term: 2, week: 106, opens: "2027-02-22", title: "我生病了", en: "At the clinic", when: "Week 6 · 22 Feb",
+    can: "Tell a doctor what hurts and understand how to take medicine.",
+    grammar: ["别 + verb (don't)", "一天…次", "有点儿 + adjective"],
+    plan: { core: 12, gold: 8 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 病 生病 看病 疼 身体 舒服 累 药 药店 休息 别 有点儿
+    // gold: 不要 没事 床 坏 跑 有时 经常 每
+    words: [],
+  },
+  {
+    id: "c5a", zone: "c5", term: 2, week: 108, opens: "2027-03-15", title: "天气怎么样？", en: "What's the weather like?", when: "Week 8 · 15 Mar",
+    can: "Read a weather report and decide when to go.",
+    grammar: ["可能 (maybe)", "怎么样？"],
+    plan: { core: 9, gold: 8 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 天气 下雨 雨 雪 晴 阴 冷 怎么样 可能
+    // gold: 门票 门口 飞 游 路上 出门 过来 过去
+    words: [],
+  },
+  {
+    id: "c5b", zone: "c5", term: 2, week: 109, opens: "2027-03-22", title: "怎么去？", en: "How do we get there?", when: "Week 9 · 22 Mar",
+    can: "Book a ticket and say how you went.",
+    grammar: ["是…的 (我是坐飞机去的)"],
+    plan: { core: 8, gold: 8 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 机场 机票 票 车站 打车 公交车 出国 酒店
+    // gold: 进去 上来 下去 外面 里面 上面 下面 前
+    words: [],
+  },
+  {
+    id: "c5c", zone: "c5", term: 2, week: 110, opens: "2027-03-29", title: "我去过", en: "Places I have been", when: "Week 10 · 29 Mar",
+    can: "Say where you have been and for how long.",
+    grammar: ["已经 / 还没有", "第一次", "玩了三天 (how long)"],
+    plan: { core: 7, gold: 8 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 已经 旅游 第 小时 分钟 白天 时
+    // gold: 后 上 下 外 边 洗手间 站 从
+    words: [],
+  },
+  {
+    id: "c5d", zone: "c5", term: 2, week: 111, opens: "2027-04-05", title: "回来了", en: "Coming and going", when: "Week 11 · 5 Apr",
+    can: "Say who went where, and who came back.",
+    grammar: ["回来 · 出去 · 进来 · 上去 …"],
+    plan: { core: 8, gold: 8 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 回来 回去 出去 进来 出来 起来 上去 下来
+    // gold: 跟 间 忘 手表 开车 元 少 周
+    words: [],
+  },
+  {
+    id: "c6a", zone: "c6", term: 2, week: 112, opens: "2027-04-12", title: "采访同学", en: "Interview a classmate", when: "Week 12 · 12 Apr",
+    can: "Ask why, and say how well someone does something.",
+    grammar: ["为什么？", "verb + 得 + 很好"],
+    plan: { core: 6, gold: 15 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 为什么 告诉 介绍 事情 事 自己
+    // gold: 爱好 帮 帮忙 笑 画 鸟 狗 猫 好听 好玩儿 教 词 名 位 姓名
+    words: [],
+  },
+  {
+    id: "c6b", zone: "c6", term: 2, week: 113, opens: "2027-04-19", title: "写新闻", en: "Write the news", when: "Week 13 · 19 Apr",
+    can: "Write a 3–5 sentence news story.",
+    grammar: ["一…就…", "着"],
+    plan: { core: 6, gold: 15 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 就 开学 考 题 班 着
+    // gold: 打开 网上 读 读书 书店 电影院 饭店 店 公司 大学 中学 小学 高中 星期日 本
+    words: [],
+  },
+  {
+    id: "c6c", zone: "c6", term: 2, week: 114, opens: "2027-05-17", title: "新闻播报", en: "News broadcast", when: "Week 14 · 17 May",
+    can: "Read your news on air and answer questions.",
+    grammar: ["Review"],
+    plan: { core: 7, gold: 14 },
+    // Planned (Notion: Mandarin II 下学期学习地图). Add words, gold, frames, fill, errors in the week it opens.
+    // core: 运动 跳舞 唱 歌 有意思 没意思 上网
+    // gold: 动 正 啊 得 地 但 让 那么 那样 这么 这样 面 不好意思 出
+    words: [],
   },
 ];
